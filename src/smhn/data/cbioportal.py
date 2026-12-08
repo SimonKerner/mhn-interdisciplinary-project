@@ -3,9 +3,10 @@
 Two download routes:
 
 * ``method="tarball"`` (default): the official study archive that the cBioPortal "Download" button
-  serves (``cbioportal-datahub.s3.amazonaws.com/<study>.tar.gz``), extracted safely.
+  serves (``datahub.assets.cbioportal.org/<study>.tar.gz``), extracted safely. The former S3 location
+  (``cbioportal-datahub.s3.amazonaws.com``) answers 403 Forbidden as of December 2026.
 * ``method="files"``: the individual files from the cBioPortal datahub repository on GitHub (large files
-  via Git LFS). Useful where the S3 bucket is blocked; very large LFS files may not be served.
+  via Git LFS). Useful where the archive host is blocked; very large LFS files may not be served.
 
 Every download writes ``manifest.json`` next to the files: URLs, SHA-256 checksums, sizes and the UTC
 download time, so the analysis records which data version it used (reproducibility, Sandve et al. 2013).
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import pandas as pd
 
-TARBALL_URL = "https://cbioportal-datahub.s3.amazonaws.com/{study}.tar.gz"
+TARBALL_URL = "https://datahub.assets.cbioportal.org/{study}.tar.gz"
 LFS_URL = "https://media.githubusercontent.com/media/cBioPortal/datahub/master/public/{study}/{file}"
 RAW_URL = "https://raw.githubusercontent.com/cBioPortal/datahub/master/public/{study}/{file}"
 
