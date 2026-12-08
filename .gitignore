@@ -1,0 +1,22 @@
+# data are downloaded, never committed (see scripts/download_data.py and data/raw/<study>/manifest.json)
+data/raw/
+data/processed/
+results/
+*.part
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv*/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store

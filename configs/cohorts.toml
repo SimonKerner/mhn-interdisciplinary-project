@@ -1,0 +1,60 @@
+# Cohort definitions for WP1 (CRISP-DM data understanding and preparation).
+#
+# STATUS: PROPOSED. Endpoint, horizons, events, covariates, strata, baseline cuts and folds are frozen at
+# gate G1, together with the supervisor, BEFORE any model comparison. Edit this file, then record the
+# decision (date, who) in docs/analysis_plan.md.
+#
+# Candidate genes: TCGA is whole-exome, so long passenger genes (TTN, MUC16, ...) pass any frequency cut.
+# Events are therefore chosen by frequency (>= min_event_frequency, at most max_events) *within* a
+# candidate list of known drivers. The lists below are a starting point, not a decision.
+
+[tcga_luad]
+study = "luad_tcga_pan_can_atlas_2018"
+endpoint = "OS"                       # PFS and DSS as sensitivity analyses (TCGA-CDR recommends all for LUAD)
+exclude_prior_malignancy = true       # main analysis; sensitivity analysis keeps them
+exclude_neoadjuvant = true
+candidate_mut = ["TP53", "KRAS", "EGFR", "STK11", "KEAP1", "NF1", "SMARCA4", "RBM10", "BRAF", "PIK3CA",
+                 "ARID1A", "ATM", "SETD2", "CDKN2A", "MET", "ERBB2"]
+candidate_amp = ["NKX2-1", "MYC", "MDM2", "TERT", "EGFR", "MET", "CCND1"]
+candidate_del = ["CDKN2A", "PTPRD", "SMARCA4", "STK11"]
+min_event_frequency = 0.05
+max_events = 10
+covariates = ["age10", "male"]
+stratum = "stage_group"               # I, II, III, IV (stage IV its own stratum)
+stratum_levels = ["I", "II", "III", "IV"]
+baseline_cuts = [0.0, 0.5, 1.0, 2.0, 3.0]   # years; piecewise-constant death baseline per stratum
+horizons = [3.0, 5.0]
+
+[metabric_er_pos]
+study = "brca_metabric"
+endpoint = "OS"                       # open question for the supervisor: OS only, or DSS as secondary
+er_positive = true
+candidate_mut = ["PIK3CA", "TP53", "GATA3", "MAP3K1", "CDH1", "KMT2C", "MAP2K4", "NCOR1", "AKT1", "PTEN",
+                 "TBX3", "RUNX1", "CBFB", "NF1", "ARID1A", "FOXA1", "SF3B1"]
+candidate_amp = ["CCND1", "MYC", "ERBB2", "FGFR1", "ZNF703", "MDM2"]
+candidate_del = ["CDKN2A", "PTEN", "MAP2K4"]
+min_event_frequency = 0.05
+max_events = 10
+covariates = ["age10"]
+stratum = "npi_group"                 # proposed: tumour stage is missing for many METABRIC patients
+stratum_levels = ["good", "moderate", "poor"]
+baseline_cuts = [0.0, 1.0, 2.0, 3.0, 5.0, 10.0]
+horizons = [3.0, 5.0]
+
+[progression]
+kind = "oMHN"                         # use log_theta[:-1] after diagnosis, never the equivalent cMHN
+penalty = "SYM_SPARSE"                # proposed: with mhn's default L1 and an even number of events the
+                                      # oMHN progression rows are not unique (docs/implementation_notes.md, finding 2)
+lambda_grid = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05]   # chosen by inner CV (one-standard-error rule)
+inner_folds = 5
+
+[kappa]
+max = 2.0                             # per year; bound of the free fit
+grid = [0.0, 0.05, 0.1, 0.25, 0.5]    # profile likelihood (plan); extended if the interval is open
+starts = [0.0, 0.1, 0.5]
+
+[folds]
+n_folds = 5
+n_repeats = 10
+seed = 20261208
+stratify_by = ["event", "stratum"]
