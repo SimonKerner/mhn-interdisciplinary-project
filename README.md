@@ -73,6 +73,7 @@ Uno's C and integrated Brier score).
 ```bash
 python scripts/download_data.py           # cBioPortal study archives -> data/raw/<study>/ (+ manifest.json)
 python scripts/phase0_cohorts.py          # flow charts and candidate event frequencies -> results/
+python scripts/phase0_checks.py           # checks B1-B4 and the hazard over time -> results/
 ```
 
 Data are never committed. Every download records URLs, SHA-256 checksums and the UTC time.

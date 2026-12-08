@@ -11,7 +11,7 @@ implementing it.
 | WP1 | Cohort filters, flow chart, endpoint, covariates, strata | `smhn/data/cohorts.py`, `configs/cohorts.toml` | done; choices **proposed**, freeze at G1 |
 | WP1 | ~10 events (mut / amp / del, >= 5 %) | `Cohort.select_events` | rule implemented; candidate gene lists proposed |
 | WP1 | Folds: patient-level repeated CV, fixed seed | `smhn/folds.py` | done |
-| WP1 | Checks B1-B4, hazard over time | (project scripts `phase0_clinical_snapshot.py`, `tcga_collection_check.py`) | to port |
+| WP1 | Checks B1-B4, hazard over time | `smhn/phase0.py`, `scripts/phase0_checks.py` | done 9 Dec (re-implemented; finding 7) |
 | WP2 | Stage 1 = oMHN with `mhn`, `log_theta[:-1]` | `smhn/progression.py` | done (unrounded, polished) |
 | WP2 | sMHN likelihood, piecewise baseline by stratum, kappa >= 0 | `smhn/survival.py` | done |
 | WP2 | Exact gradients incl. all of Theta | JAX autodiff through the uniformization | done |
@@ -84,12 +84,38 @@ implementing it.
    rational (CRAM-type) approximation of exp(hA): A is triangular with a real non-positive spectrum, so its
    shifted solves are exact in n + 1 Jacobi sweeps and the cost would no longer grow with kappa.
 
+7. **Phase-0 checks (9 Dec 2026, `scripts/phase0_checks.py`).** Re-implemented from the plan's description
+   (the original project scripts were not available); output in `results/phase0_checks.{json,md}`.
+   - *Hazard over time (years 0-5, yearly pieces, Poisson GLM).* TCGA-LUAD OS rises x1.21/yr (95% CI
+     1.06-1.38, p = 0.005; x1.26 adjusted for age, sex, stage). With the earlier, less filtered cohort (477
+     patients, prior malignancy and neoadjuvant kept) it is x1.17/yr, p = 0.008, which reproduces the plan's
+     x1.165 (p = 0.009). METABRIC ER+ OS x1.37/yr and breast-cancer death x1.37/yr (x1.40 adjusted, as in the
+     plan), and the rise is not log-linear (very low first year: 0.010 deaths per person-year). The piecewise
+     baseline stays necessary in both cohorts.
+   - *B1 time origin.* TCGA-LUAD: days to initial pathologic diagnosis = 0 for all 391; OS and days to last
+     follow-up of censored patients agree within 70 days. The biopsy-to-treatment gap cannot be checked from
+     cBioPortal tables (needs GDC biospecimen / treatment data); METABRIC has no dates at all.
+   - *B2 collection type (TCGA-LUAD).* 175 prospective, 210 retrospective, 6 unknown. Prospective samples have
+     short follow-up (median 1.7 y, longest 4.4 y; nobody at risk at 5 y) and more stage I (63 % vs 47 %), but
+     no survival difference (Cox HR retrospective vs prospective 0.95, 0.62-1.44, stratified by stage).
+     The 5-year horizon in TCGA-LUAD therefore rests on retrospective patients only.
+   - *B3 reverse Cox.* Censoring is driven by enrolment: collection type in TCGA-LUAD (HR 0.16) and
+     sub-cohort in METABRIC (HR 0.13-0.67; median follow-up 10.9-21 y by sub-cohort). Weaker associations with
+     genotype: TP53 mut in LUAD (HR 1.41, p = 0.015), MAP3K1 mut (0.65, p = 0.002) and ERBB2 amp (1.47,
+     p = 0.009) in METABRIC. Uno's C and the Brier score use a marginal censoring KM; a version with censoring
+     weights stratified by collection type / sub-cohort is a cheap sensitivity analysis for WP4.
+   - *B4 events by group.* CDKN2A deep deletion is more frequent in retrospective LUAD samples (22.9 % vs
+     9.7 %; stage- and age-adjusted OR 2.71, 1.48-4.97, BH q = 0.006); no event differs by tissue source site
+     (13 groups). In METABRIC, KMT2C mut differs by sub-cohort (q = 0.008). A collection-type effect on a deep
+     deletion call may be technical (tumour purity, batch); to discuss, with a sensitivity analysis that adds
+     collection type as a covariate or drops CDKN2A del.
+
 ## Next steps (proposed order)
 
 1. G1 with the supervisor: endpoint, horizons, candidate genes and events, strata (NPI vs stage in METABRIC),
    stage-1 penalty (finding 2), baseline cuts; then fill in `docs/analysis_plan.md`.
 2. ~~Download the TCGA-LUAD tarball (mutations) and rerun `scripts/phase0_cohorts.py`.~~ Done 9 Dec (finding 4).
-3. Port Phase-0 checks B1-B4 into `scripts/`.
+3. ~~Port Phase-0 checks B1-B4 into `scripts/`.~~ Done 9 Dec (finding 7).
 4. WP3 simulation study (`scripts/` + `smhn.simulate`): bias of beta, coverage of the kappa interval, power
    curve 500-2,000 patients, behaviour at kappa = 0, both estimators (gate G3).
 5. WP4: CV driver over the model ladder with paired bootstrap CIs.
