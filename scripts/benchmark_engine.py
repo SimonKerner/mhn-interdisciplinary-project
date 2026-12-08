@@ -1,7 +1,11 @@
 """Timing of the sMHN engine and the estimators at the IDP's size (n = 10 events -> 1,024 states,
 TCGA-LUAD-like N = 500, four stage strata with a piecewise baseline, two covariates).
 
-Run: python scripts/benchmark_engine.py [N] [n_events]
+Run: python -u scripts/benchmark_engine.py [N] [n_events] [--joint]
+
+Measured on 2 vCPUs (8 Dec 2026, N = 500, n = 10): log-likelihood 0.2 s; value + gradient 1.5 s
+(2.5 s including theta; up to ~3 s when kappa is large); fit at kappa = 0 about 1 minute; two-stage fit with
+free kappa about 6 minutes (one start, ~110 evaluations).
 """
 from __future__ import annotations
 
@@ -16,7 +20,7 @@ from smhn.fit import fit_joint, fit_survival
 from smhn.simulate import sample_genotypes, simulate_survival
 
 
-def main(N: int = 500, n: int = 10, seed: int = 1):
+def main(N: int = 500, n: int = 10, seed: int = 1, joint: bool = False):
     rng = np.random.default_rng(seed)
     p_ev = rng.uniform(0.05, 0.45, n)
     lt = np.diag(np.log(p_ev / (1 - p_ev)))
@@ -44,15 +48,20 @@ def main(N: int = 500, n: int = 10, seed: int = 1):
             dt = time.perf_counter() - t0
         print(f"  {label:28s} {dt:6.2f} s  (K = {eng.stats.K}, max Lam*dt = {eng.stats.max_lam_dt:.2f})")
     t0 = time.perf_counter()
-    ts = fit_survival(eng, lt, kappa_max=2.0)
-    print(f"two-stage fit (3 kappa starts): {time.perf_counter() - t0:6.1f} s, kappa = {ts.params.kappa:.3f}, "
-          f"converged = {ts.converged}")
+    ph = fit_survival(eng, lt, kappa=0.0)
+    print(f"fit at kappa = 0 (B3):          {time.perf_counter() - t0:6.1f} s, converged = {ph.converged}")
     t0 = time.perf_counter()
-    jt = fit_joint(eng, lto, state_counts(X), lam=1.0 / N, penalty="SYM_SPARSE", surv_init=ts.params,
-                   kappa_starts=(ts.params.kappa,))
-    print(f"joint fit (1 start):            {time.perf_counter() - t0:6.1f} s, kappa = {jt.params.kappa:.3f}, "
-          f"converged = {jt.converged}, iterations = {jt.n_iter}")
+    ts = fit_survival(eng, lt, kappa_max=2.0, kappa_starts=(0.1,), init=ph.params)
+    print(f"two-stage fit, kappa free:      {time.perf_counter() - t0:6.1f} s, kappa = {ts.params.kappa:.3f}, "
+          f"converged = {ts.converged}, iterations = {ts.n_iter}")
+    if joint:
+        t0 = time.perf_counter()
+        jt = fit_joint(eng, lto, state_counts(X), lam=1.0 / N, penalty="SYM_SPARSE", surv_init=ts.params,
+                       kappa_starts=(ts.params.kappa,))
+        print(f"joint fit (1 start):            {time.perf_counter() - t0:6.1f} s, kappa = {jt.params.kappa:.3f}, "
+              f"converged = {jt.converged}, iterations = {jt.n_iter}")
 
 
 if __name__ == "__main__":
-    main(*(int(a) for a in sys.argv[1:3]))
+    args = [a for a in sys.argv[1:] if a != "--joint"]
+    main(*(int(a) for a in args[:2]), joint="--joint" in sys.argv)

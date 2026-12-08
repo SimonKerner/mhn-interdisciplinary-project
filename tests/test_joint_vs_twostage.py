@@ -34,8 +34,10 @@ def test_A2_joint_fit_at_kappa_0_equals_two_stage_fit():
     X, d, bl = _cohort()
     stage1 = fit_progression(X, kind="oMHN", lam=0.01, penalty="SYM_SPARSE")
     eng = SurvivalEngine(d, bl)
-    ts = fit_two_stage(eng, stage1.log_theta, kappa=0.0)
-    jt = fit_joint(eng, stage1.log_theta, state_counts(X), lam=stage1.lam, penalty=stage1.penalty, kappa=0.0)
+    tight = dict(gtol=1e-9, ftol=1e-15)
+    ts = fit_two_stage(eng, stage1.log_theta, kappa=0.0, **tight)
+    jt = fit_joint(eng, stage1.log_theta, state_counts(X), lam=stage1.lam, penalty=stage1.penalty, kappa=0.0,
+                   **tight)
     assert np.abs(jt.log_theta - stage1.log_theta).max() < 1e-6
     assert np.abs(eng.layout.pack(jt.params) - eng.layout.pack(ts.params)).max() < 1e-6
     assert abs(jt.loglik - ts.loglik) < 1e-8

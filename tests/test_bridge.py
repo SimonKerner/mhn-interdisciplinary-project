@@ -52,7 +52,7 @@ def test_B1_kappa0_equals_piecewise_exponential_poisson_glm():
     eng = SurvivalEngine(d, bl)
     z_glm = glm.params                                                   # same order as the ParamLayout
     assert abs(eng.loglik(lt, np.r_[z_glm, 0.0]) - ll_ref) < 1e-8
-    fit = fit_survival(eng, lt, kappa=0.0)
+    fit = fit_survival(eng, lt, kappa=0.0, gtol=1e-9, ftol=1e-15)
     assert np.abs(eng.layout.pack(fit.params)[:-1] - z_glm).max() < 2e-5
     assert abs(fit.loglik - ll_ref) < 1e-8
 
@@ -67,7 +67,7 @@ def test_B2_kappa0_no_covariates_equals_lifelines_piecewise_exponential():
     d = SurvivalData(X, np.minimum(T, C), (T <= C).astype(int))
     bl = Baseline(cuts=(0.0, 1.0, 2.5))
     eng = SurvivalEngine(d, bl)
-    fit = fit_survival(eng, np.zeros((1, 1)), kappa=0.0)
+    fit = fit_survival(eng, np.zeros((1, 1)), kappa=0.0, gtol=1e-9, ftol=1e-15)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         pwe = PiecewiseExponentialFitter(breakpoints=[1.0, 2.5]).fit(d.time, d.event)

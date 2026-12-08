@@ -86,7 +86,7 @@ class _Guarded:
                 if self.f_best is None or f < self.f_best:
                     self.z_best, self.f_best = np.array(z, dtype=float), float(f)
                 return f, g
-        except FloatingPointError:
+        except (FloatingPointError, OverflowError):
             pass
         if self.z_best is None:
             raise FloatingPointError("the objective cannot be evaluated at the starting point")
@@ -103,7 +103,7 @@ def _lbfgsb(fun, z0, bounds, maxiter, gtol, ftol):
 def fit_survival(engine: SurvivalEngine, theta, *, kappa: float | None = None, init: SurvivalParams | None = None,
                  kappa_max: float = 2.0, kappa_starts=(0.0, 0.1, 0.5), ridge: float = 0.0, ridge_kind: str = "l2",
                  penalize_gamma: bool = False, coef_bound: float = 10.0, maxiter: int = 2000,
-                 gtol: float = 1e-6, ftol: float = 1e-13) -> FitResult:
+                 gtol: float = 1e-5, ftol: float = 1e-10) -> FitResult:
     """Stage 2 of the two-stage fit: theta fixed; kappa fixed (if given) or free in [0, kappa_max]."""
     theta = np.asarray(theta, dtype=float)
     layout = engine.layout
@@ -179,7 +179,7 @@ def fit_joint(engine: SurvivalEngine, log_theta_init, cs_counts, *, lam: float, 
               surv_init: SurvivalParams | None = None, kappa: float | None = None, kappa_max: float = 2.0,
               kappa_starts=(0.0, 0.1, 0.5), ridge: float = 0.0, ridge_kind: str = "l2",
               penalize_gamma: bool = False, coef_bound: float = 10.0, maxiter: int = 3000,
-              gtol: float = 1e-6, ftol: float = 1e-13) -> FitResult:
+              gtol: float = 1e-5, ftol: float = 1e-10) -> FitResult:
     """Joint fit of the progression network and the survival part.
 
     log_theta_init : stage-1 network (cMHN n x n or oMHN (n+1) x n), also the starting point.

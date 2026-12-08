@@ -41,6 +41,18 @@ stratum_levels = ["good", "moderate", "poor"]
 baseline_cuts = [0.0, 1.0, 2.0, 3.0, 5.0, 10.0]
 horizons = [3.0, 5.0]
 
+[progression]
+kind = "oMHN"                         # use log_theta[:-1] after diagnosis, never the equivalent cMHN
+penalty = "SYM_SPARSE"                # proposed: with mhn's default L1 and an even number of events the
+                                      # oMHN progression rows are not unique (docs/implementation_notes.md, finding 2)
+lambda_grid = [0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.05]   # chosen by inner CV (one-standard-error rule)
+inner_folds = 5
+
+[kappa]
+max = 2.0                             # per year; bound of the free fit
+grid = [0.0, 0.05, 0.1, 0.25, 0.5]    # profile likelihood (plan); extended if the interval is open
+starts = [0.0, 0.1, 0.5]
+
 [folds]
 n_folds = 5
 n_repeats = 10

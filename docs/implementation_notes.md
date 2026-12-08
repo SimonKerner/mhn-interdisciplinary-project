@@ -68,10 +68,17 @@ implementing it.
    are absurd, and the optimizer backtracks from such trial points. Patients are processed in chunks sorted
    by follow-up, and grid steps after a chunk's last follow-up are skipped.
 
-6. **Speed at the IDP's size** (n = 10 events = 1,024 states, N = 500, 4 strata, 2 CPU cores, see
-   `scripts/benchmark_engine.py`): log-likelihood about 0.2 s, value + gradient 1.5 s (2.5 s including Theta).
-   A two-stage fit needs a few minutes per start; repeated CV over 50 folds is an overnight job per model.
-   Folds are independent and can run in parallel processes.
+6. **Speed at the IDP's size** (n = 10 events = 1,024 states, N = 500, 4 strata x 5 pieces, 2 vCPUs, see
+   `scripts/benchmark_engine.py`): log-likelihood about 0.2 s; value + gradient 1.5 s (2.5 s including
+   Theta), up to ~3 s when kappa is large (the uniformization rate grows with kappa). A fit at kappa = 0 takes
+   about 1 minute; a two-stage fit with free kappa about 6 minutes per start (~110 evaluations). In that
+   simulated 500-patient cohort (true kappa 0.25) the free estimate went to 1.25, in line with the known weak
+   identification of kappa at this size. Repeated CV over 50 folds is therefore an overnight job per model;
+   folds are independent and can run in parallel processes, and the kappa grid (<= 0.5) is cheaper than free
+   kappa. Optimizations already in: structured Q products, per-step number of terms, chunks sorted by
+   follow-up with skipped steps, "sticky" K to avoid recompiling. A possible further step, if needed, is a
+   rational (CRAM-type) approximation of exp(hA): A is triangular with a real non-positive spectrum, so its
+   shifted solves are exact in n + 1 Jacobi sweeps and the cost would no longer grow with kappa.
 
 ## Next steps (proposed order)
 

@@ -327,30 +327,38 @@ class SurvivalEngine:
             w = np.r_[np.ones(len(idx)), np.zeros(pad)]
             self._chunks.append((idx, full, w))
         self.stats = EngineStats()
+        self._K_prev = None
 
     # ---------------------------------------------------------------- uniformization constants
     def _uniformization(self, theta, alpha, beta, gamma, logb, kappa):
         d = self.data
-        prog = kappa * max_exit_rate(theta) if kappa > 0 else 0.0
-        mu0max = math.exp(alpha + np.clip(beta, 0, None).sum())
-        c = np.exp(d.Z @ gamma)
-        cmax = np.zeros(self.baseline.n_strata)
-        for s in self._strata_present:
-            cmax[s] = c[d.stratum == s].max()
-        b = np.exp(logb)
-        dmax = (b[:, self.step_piece] * cmax[:, None]).max(axis=0)          # (M,)
-        Lam = (prog + dmax * mu0max) * (1.0 + 1e-9) + 1e-12
+        with np.errstate(over="ignore", invalid="ignore"):             # overflow -> inf -> refused below
+            prog = kappa * max_exit_rate(theta) if kappa > 0 else 0.0
+            mu0max = float(np.exp(alpha + np.clip(beta, 0, None).sum()))
+            c = np.exp(d.Z @ gamma)
+            cmax = np.zeros(self.baseline.n_strata)
+            for s in self._strata_present:
+                cmax[s] = c[d.stratum == s].max()
+            b = np.exp(logb)
+            dmax = (b[:, self.step_piece] * cmax[:, None]).max(axis=0)      # (M,)
+            Lam = (prog + dmax * mu0max) * (1.0 + 1e-9) + 1e-12
         x = Lam * self.width                                                # Lam * dt of every grid step
         if not np.all(np.isfinite(x)):
             raise FloatingPointError("uniformization rate is not finite; parameters out of range")
         Ks = []
-        for xm in x:
+        prev = self._K_prev or (None,) * len(x)
+        for xm, kp in zip(x, prev):
             K = next((k for k in K_BUCKETS if poisson.sf(k, xm) <= self.tail_tol), None)
             if K is None:
                 raise FloatingPointError(
                     f"Lam * dt = {xm:.1f} is too large for {K_BUCKETS[-1]} uniformization terms; "
                     "use a smaller dt_max or check the parameters (kappa, theta, beta)")
+            # sticky: keep the previous (larger) K unless it is more than twice what is needed. More terms
+            # are always accurate; this avoids recompiling when an optimizer moves K up and down.
+            if kp is not None and K <= kp <= 2 * K:
+                K = kp
             Ks.append(K)
+        self._K_prev = tuple(Ks)
         self.stats.K, self.stats.max_lam_dt = max(Ks), float(x.max())
         self.stats.tail_bound = float(max(poisson.sf(K, xm) for K, xm in zip(Ks, x)))
         self.stats.history = Ks
