@@ -59,9 +59,13 @@ implementing it.
    METABRIC ER+ reproduces the plan: 1,498 with survival, 1,444 after profiling and NPI, 847 deaths,
    median follow-up 16.7 years. Stage is missing for 371 of these, so NPI groups are proposed as strata.
 
-4. **TCGA-LUAD mutation file.** The 232 MB `data_mutations.txt` is not served by the GitHub LFS endpoint
-   from the sandbox used for development; the S3 tarball (`--method tarball`, the default) contains it.
-   Copy-number events load already (CDKN2A del 17 %, TERT amp 13 %, NKX2-1 amp 13 %, MYC amp 8 %, ...).
+4. **Download location moved (9 Dec 2026).** cBioPortal's study archives are now served from
+   `datahub.assets.cbioportal.org`; the former S3 bucket answers 403 and the GitHub LFS path 404. With the
+   archive (`--method tarball`, the default; LUAD archive dated 27 Oct 2026) the 232 MB TCGA-LUAD
+   `data_mutations.txt` loads. Cohort counts are unchanged (391 / 138 and 1,444 / 847). TCGA-LUAD events by
+   the >= 5 % rule, capped at 10: TP53 mut 52 %, KRAS mut 30 %, KEAP1 mut 18 %, CDKN2A del 17 %, STK11 mut
+   14 %, NKX2-1 amp 13 %, TERT amp 13 %, EGFR mut 13 %, NF1 mut 11 %, SMARCA4 mut 9 %; just below the cap:
+   ATM mut 8.7 %, MYC amp 8.2 %, PTPRD del 7.7 %, BRAF mut 7.4 %.
 
 5. **Numerics.** The uniformization engine chooses the number of terms for every grid step from
    Lam * dt so that the omitted Poisson tail is < 1e-13, refuses (rather than silently truncating) when rates
@@ -84,7 +88,7 @@ implementing it.
 
 1. G1 with the supervisor: endpoint, horizons, candidate genes and events, strata (NPI vs stage in METABRIC),
    stage-1 penalty (finding 2), baseline cuts; then fill in `docs/analysis_plan.md`.
-2. Download the TCGA-LUAD tarball (mutations) and rerun `scripts/phase0_cohorts.py`.
+2. ~~Download the TCGA-LUAD tarball (mutations) and rerun `scripts/phase0_cohorts.py`.~~ Done 9 Dec (finding 4).
 3. Port Phase-0 checks B1-B4 into `scripts/`.
 4. WP3 simulation study (`scripts/` + `smhn.simulate`): bias of beta, coverage of the kappa interval, power
    curve 500-2,000 patients, behaviour at kappa = 0, both estimators (gate G3).

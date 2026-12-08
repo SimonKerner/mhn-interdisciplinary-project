@@ -3,7 +3,7 @@
 Run: python scripts/download_data.py [--method tarball|files]
 
 The default "tarball" route is the official study archive. "files" downloads the individual files from the
-cBioPortal datahub on GitHub; it is a fallback where the S3 bucket is blocked, but very large Git LFS files
+cBioPortal datahub on GitHub; it is a fallback where the archive host is blocked, but very large Git LFS files
 (the 232 MB TCGA-LUAD mutation table) may not be served that way.
 """
 from __future__ import annotations
