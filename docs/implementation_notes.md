@@ -167,19 +167,50 @@ implementing it.
      rejects too often: 29 of 200 at the 5 % level, 14.5 % (MC SE 2.5 %). The statistic is larger than the
      50:50 chi-squared mixture says: kappa-hat is at 0 in 39 % of replicates (theory 50 %), the 95th
      percentile of LR is 5.70 (theory 2.71), and LR > 3.84 in 10 %. kappa-hat has median 0.02, 90th
-     percentile 0.92, and sits at the upper bound 2 in 5 %. The joint fit (first 50 replicates) gives
-     median kappa-hat 0.03 and a log-likelihood 0.95 above the two-stage fit on average. Two candidate
-     causes: the test treats the stage-1 network as known (its largest entry error has median 0.95), or
-     the small-sample distribution of LR under weak identification. The oracle study (true network, the
-     same cohorts at kappa = 0, 50 replicates) separates them as a paired comparison. Consequences: power
-     is reported size-adjusted, with the critical value from the kappa = 0 arm at the same N (the power
-     studies include kappa = 0); a parametric bootstrap of the LR null distribution (review, finding 9)
-     becomes the candidate test for the real-data fit.
-   - *Run time (6 workers).* The null study took 5.5 h (median 4.4 min per replicate). In the first 27
-     coverage replicates the two-stage fits take about 5 min; the extra fits take the rest: the joint fit
-     8.7 min on average (one needed 945 evaluations and 70 min) and the 7-point profile 5.5 min. Both run
-     only on the first 50 and 20 replicates of each scenario, so later replicates are faster; the whole run
-     should take about 25-30 h.
+     percentile 0.92, and sits at the upper bound 2 in 5 %. The 41 coverage replicates at kappa = 0.25
+     (stopped, see below) reject in 14.6 %, no more than at kappa = 0: at N = 391 the LR test has no power
+     beyond its excess size. Their intervals cover the true kappa in 38 of 41 only because they are nearly
+     uninformative (lower limit 0 in 18 of 20 profiles, upper limit open in 10 of 20).
+   - *Why the test fails at N = 391.* Checked on the records, not assumed:
+     1. Not the optimizer: where kappa-hat is at 0 the LR is below 4e-5 in all 78 replicates.
+     2. Not the stage-1 network: at kappa = 0 the survival model does not use the network, and the stage-1
+        estimate depends on the genotypes only. Given the genotypes the null model is correctly specified,
+        and the LR has the same asymptotic null distribution for any network; the network only fixes the
+        direction of the alternative. (Network error does matter for kappa-hat when kappa > 0; the oracle
+        study measures that.)
+     3. kappa is identified almost only through TP53. To first order kappa adds kappa t sum_j q_j(x)
+        (e^beta_j - 1) to the log hazard: the hazard ratio of an event fades as patients without it acquire
+        it. TP53 has by far the fastest rate in the LUAD network (base rate e^0.78 = 2.2, the others at
+        most 1.0), so the test asks whether the TP53 hazard ratio fades over follow-up, with 135 deaths and
+        21 other parameters. At large kappa the model saturates (patients without TP53 acquire it within
+        months) and the alternative changes shape, to an early, transient difference; the LR searches that
+        region too: 12 of the 29 rejections have kappa-hat > 1, 5 at the bound 2. There the free fit trades kappa
+        against beta: RMSE of beta_TP53 1.69 (bias +0.39) against 0.18 in the kappa = 0 fit; the other betas
+        0.36-0.46 against 0.21-0.33.
+     4. The profile log-likelihood is often convex at kappa = 0. Its curvature there (the observed efficient
+        information) was negative in 4 of the first 6 null cohorts; in one N = 200 cohort the score test
+        computed it as -48.1, and the profile itself gave -47.9. A survivor's likelihood averages
+        over progression paths, and the log of such an average is convex in kappa; about 65 % of patients are
+        censored. The chi-squared mixture needs a concave, near-quadratic profile at 0, which this sample
+        size does not give.
+     5. Joint fit (50 replicates): median kappa-hat 0.03, log-likelihood +0.95 above two-stage (for 110 more
+        network parameters), beta worse (beta_TP53 RMSE 2.59, CDKN2A 1.47), 18 min per replicate on average
+        and 4.5 h at most. It adds nothing at this size and was dropped from the remaining studies.
+   - *Score test (added 9 Dec, `fit.kappa_score_test`).* Uses only the kappa = 0 fit: the efficient score
+     of kappa (patients' scores projected on the other parameters with the observed information) over its
+     robust variance, the sum of the patients' squared efficient scores. That variance is always positive;
+     the observed-information variance is recorded too (`p_score_obs`, NaN where the curvature is <= 0). It
+     tests only the local direction (fading hazard ratios), not the saturated large-kappa shape, and costs
+     about one kappa = 0 fit. Checked against the profile: score and curvature agree with a cubic fit of the
+     profile at kappa = 0.002-0.006 to within 1 % (test). Every replicate now records both tests; the `score`
+     study computes it on the 200 null cohorts (paired with the LR results).
+   - *Redesign for at most 2-3 h per study (9 Dec, replaces the 20-25 h design).* The full run would have
+     taken 25-30 h: the joint fits and profiles dominated (null 5.5 h, coverage on course for about 9 h).
+     Changes: the coverage study was stopped after 41 replicates (coverage comes from the kappa > 0 arms of
+     the power studies by test inversion); no more joint fits; kappa = 0.1 dropped from the power grid; the
+     oracle study moved to N = 500 to pair with power; power split into N = 500, 1,000 and 2,000 (kappa = 0.5
+     left out at 2,000); fewer replicates where a paired comparison suffices (constant baseline 30, oracle
+     30, METABRIC 20). New: a `smoke` study (about 5 min) and `--reps 2` for development.
 
 9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
    (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
@@ -216,9 +247,23 @@ implementing it.
 4. WP3 simulation study: driver, pilot and consistency check done 9 Dec (finding 8); run the studies of
    `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
    behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
-   20-25 h planned, 25-30 h by the first measured times, finding 8); started 9 Dec in the order null,
-   coverage, power, power_large, oracle, constant_baseline, frailty, metabric. Null study done: type-I
-   error 14.5 % at N = 391 (finding 8).
-5. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
+   2-3 h per study since the redesign of 9 Dec, finding 8). Done: null (type-I error of the LR test 14.5 %
+   at N = 391); coverage stopped after 41 replicates. Next, one study at a time: score (running), power,
+   power_large, power_2000, oracle, constant_baseline, frailty, metabric.
+5. Improving the kappa test and estimate (finding 8), in this order:
+   - make the score test primary if the `score` study shows it holds its size at N = 391; otherwise
+     calibrate the test by a parametric bootstrap from the kappa = 0 fit (B = 200 null fits, about 1-2 h
+     for one real cohort);
+   - report beta from the kappa = 0 fit unless kappa is supported, since the free fit trades beta_TP53
+     against kappa;
+   - bound kappa by what is biologically plausible, or give it a weakly informative prior, and report it
+     in interpretable units (new events per patient-year at diagnosis). kappa = 2 means about 9 new events
+     per patient-year in LUAD;
+   - be aware that survival with genotypes at diagnosis identifies kappa only through fading hazard
+     ratios, which unobserved heterogeneity (frailty study) and waning effects also produce. Separating
+     them needs information on progression after diagnosis: a second genotype (relapse or metastasis
+     samples, ctDNA), which the likelihood can take as one more transition-probability factor, or an
+     external time scale for the network. Larger cohorts help only as far as the power studies show.
+6. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
    collection type), then the CV driver over the model ladder with paired bootstrap CIs.
-6. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).
+7. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).

@@ -84,14 +84,15 @@ Data are never committed. Every download records URLs, SHA-256 checksums and the
 
 ```bash
 python scripts/wp3_simulation.py calibrate               # truths calibrated to the cohorts -> results/wp3/
-python scripts/wp3_simulation.py run pilot --workers 8   # one study of configs/simulation.toml (resumable)
+python scripts/wp3_simulation.py run smoke --workers 4   # development check, about 5 min
+python scripts/wp3_simulation.py run power --workers 6   # one study of configs/simulation.toml (resumable)
 python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
 ```
 
-Run one study at a time with 6-8 workers (each uses about 3 cores); an interrupted run continues where it
-stopped. The main studies (null, coverage, power, power_large, oracle, constant_baseline, frailty, metabric)
-take about 20-25 h on an M1 Pro; replicate numbers and the pairing of studies by shared seeds are explained
-in `configs/simulation.toml`.
+Run one study at a time with 6 workers (each uses about 3 cores); an interrupted run continues where it
+stopped. Each main study (score, power, power_large, power_2000, oracle, constant_baseline, frailty,
+metabric) takes at most 2-3 h on an M1 Pro; `--reps 2` gives a quick version of any study. Replicate numbers
+and the pairing of studies by shared seeds are explained in `configs/simulation.toml`.
 
 ## Tests (gate G2)
 

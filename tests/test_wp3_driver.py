@@ -14,16 +14,17 @@ def _scenarios():
     return {name: wp3.scenario_list(name, st) for name, st in cfg["study"].items()}
 
 
-def test_method_studies_share_cohorts_with_null_and_coverage():
+def test_method_studies_share_cohorts_with_null_and_power():
     sc = _scenarios()
     seed = lambda s, rep: wp3.replicate_seed(s["data_key"], rep)
     null = sc["null"][0]
-    for other in (sc["oracle"][0], sc["constant_baseline"][0]):
+    for other in (sc["score"][0], sc["constant_baseline"][0]):
         assert other["kappa"] == 0.0 and other["key"] != null["key"]
         assert [seed(other, r) for r in range(5)] == [seed(null, r) for r in range(5)]
-    cov05 = next(s for s in sc["coverage"] if s["kappa"] == 0.5)
-    orc05 = next(s for s in sc["oracle"] if s["kappa"] == 0.5)
-    assert seed(cov05, 7) == seed(orc05, 7)
+    for kappa in (0.0, 0.5):
+        pw = next(s for s in sc["power"] if s["kappa"] == kappa)
+        orc = next(s for s in sc["oracle"] if s["kappa"] == kappa)
+        assert seed(pw, 7) == seed(orc, 7) and pw["key"] != orc["key"]
     # different data-generating settings never share seeds
     assert seed(sc["frailty"][0], 0) != seed(null, 0) and seed(null, 0) != seed(null, 1)
     keys = [s["key"] for v in sc.values() for s in v]
@@ -35,3 +36,4 @@ def test_subset_options_are_read():
     assert sc["null"][0]["joint"] and sc["null"][0]["joint_reps"] == 50
     assert sc["coverage"][0]["profile_reps"] == 20 and sc["coverage"][0]["profile_grid"][0] == 0.0
     assert sc["power"][0]["joint_reps"] is None and sc["power_large"][0]["kappa_starts"] == [0.1]
+    assert not sc["score"][0]["free_fit"] and sc["power"][0]["free_fit"]
