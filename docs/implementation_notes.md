@@ -221,6 +221,29 @@ implementing it.
      oracle study moved to N = 500 to pair with power; power split into N = 500, 1,000 and 2,000 (kappa = 0.5
      left out at 2,000); fewer replicates where a paired comparison suffices (constant baseline 30, oracle
      30, METABRIC 20). New: a `smoke` study (about 5 min) and `--reps 2` for development.
+   - *Power study done (9 Dec, N = 500, 30 cohorts per kappa, 117 min on 6 workers).* At the 5 % level the
+     LR test rejects in 17 % (MC SE 7 %) at kappa = 0, 37 % at 0.25 and 43 % at 0.5: its size is no better
+     than at N = 391. The score test rejects in 0, 1 and 0 of 30. Without reference to the nominal level,
+     the chance that a kappa > 0 cohort gives a larger statistic than a kappa = 0 cohort (AUC) is 0.65 and
+     0.62 for LR, 0.55 and 0.52 for the score; with the kappa = 0 arm's 95th percentile as critical value
+     (crude with 30 cohorts) LR rejects in 13 % and 23 %, the score test in 7 % and 10 %. Findings:
+     - *The score test does not see kappa.* Mean score 2.9 at kappa = 0, 5.7 at 0.25 and 4.2 at 0.5, against
+       a null SD of 19; the curvature at 0 is <= 0 in 30, 43 and 53 % of the cohorts. The likelihood rises
+       only away from 0, so the local direction carries almost no signal. A bootstrap calibration would fix
+       the size but not the power; the score test stays in the records (0.7 min per cohort) but is not a
+       candidate for the primary test.
+     - *The limit is information, not the test.* Even the profile at the true kappa beats kappa = 0 in only
+       67 % (kappa = 0.25) and 57 % (0.5) of the cohorts, with a median gain of 0.5 and 0.4 in LR units
+       (2 x log-likelihood). No test reaches useful power at N = 500 for kappa <= 0.5. The stage-1 network
+       enters only through the alternative (theta-hat error max 0.9 in the median); the oracle study shows
+       how much of the loss comes from it.
+     - *Estimate.* kappa-hat median 0.21 (true 0.25) and 0.18 (true 0.5), quartiles 0.06-0.56 and 0-0.93, at
+       the bound in 20 and 30 %. The profile interval covers the true kappa in 90 % and 87 % (nominal 95 %,
+       MC SE 5.5 %).
+     - *beta.* RMSE of beta from the kappa = 0 fit 0.21-0.24 in every arm, from the free fit 0.32-0.41: the
+       kappa = 0 fit estimates beta better even when kappa = 0.5 is true.
+     - Time per cohort: stage 1 3 s, kappa = 0 fit 1.1 min, score 0.7 min, free fit (2 starts) 4-4.7 min,
+       fit at the true kappa 2 min.
 
 9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
    (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
@@ -258,13 +281,16 @@ implementing it.
    `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
    behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
    2-3 h per study since the redesign of 9 Dec, finding 8). Done: null (type-I error of the LR test 14.5 %
-   at N = 391); coverage stopped after 41 replicates; score (score test 1.5 % on the same cohorts). Next,
-   one study at a time: power, power_large, power_2000, oracle, constant_baseline, frailty, metabric.
+   at N = 391); coverage stopped after 41 replicates; score (score test 1.5 % on the same cohorts); power
+   at N = 500 (no useful power for either test at kappa <= 0.5). Next, one study at a time: oracle (pairs
+   with power: is the stage-1 network the cause?), power_large, power_2000 (where does kappa become
+   detectable?), constant_baseline, frailty, metabric.
 5. Improving the kappa test and estimate (finding 8), in this order:
-   - the score test holds its size at N = 391 (1.5 %, conservative); make it primary if the power studies
-     show acceptable power, and calibrate it by a parametric bootstrap from the kappa = 0 fit (B = 200
-     kappa = 0 fits and score tests, about 1 h for one real cohort on 6 workers) to remove the
-     conservativeness;
+   - keep the LR test and calibrate it by a parametric bootstrap from the kappa = 0 fit for each real
+     cohort (B = 200 kappa = 0 and free fits, about 3 h at N = 500 on 6 workers). The score test holds its
+     size (1.5 % at N = 391) but has no power (power study), so it is not the fix. Calibration repairs
+     only the size: at N = 500 even a calibrated test has about 13-23 % power at kappa = 0.25-0.5, so
+     kappa is a sensitivity parameter there, not a hypothesis the cohort can test;
    - report beta from the kappa = 0 fit unless kappa is supported, since the free fit trades beta_TP53
      against kappa;
    - bound kappa by what is biologically plausible, or give it a weakly informative prior, and report it

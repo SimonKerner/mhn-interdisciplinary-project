@@ -140,7 +140,7 @@ reps = 200
 free_fit = false
 
 [study.power]                         # RQ3: size and power of both tests, coverage, bias at 500 patients
-truth = "tcga_luad"                   # (two starts, as at N = 391). About 2 h.
+truth = "tcga_luad"                   # (two starts, as at N = 391). DONE 9 Dec (117 min).
 N = [500]
 kappa = [0.0, 0.25, 0.5]
 reps = 30
