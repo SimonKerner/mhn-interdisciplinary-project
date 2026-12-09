@@ -130,6 +130,20 @@ implementing it.
      uses about 3 cores. Parallel replicates therefore saturate early: per pair of fits 41 s with 1 process,
      19.5 s with 4 and 17.8 s with 8 in parallel (each process 3.2x slower than alone; compile time rises
      from 8 s to 33 s per process). Use 6-8 workers and run one study at a time.
+   - *Pilot and consistency check (9 Dec, LUAD truth).* At N = 391 kappa is weakly identified: kappa-hat
+     1.31, 1.67, 0.00 at kappa = 0 and 0.95, 2.00, 1.49, 0.01, 0.05 at kappa = 0.5; the profile
+     log-likelihood varies by only 0.3-3 over [0, 2], 4 of 6 intervals were [0, 2], and beta-hat scatters
+     from -1.0 to 1.6 (true 0-0.4). One of three kappa = 0 replicates rejected (p = 0.019); the null study
+     decides whether that is chance. At N = 2000 the estimator is on target: with the fitted network
+     kappa-hat was 0, 0 (kappa = 0) and 0.41, 0.37 (kappa = 0.5; p = 0.001, 0.007); with the true network
+     0.01, 0.005 and 0.24, 0.18, where the profile at 0.5 is only 0.79 and 0.46 below the maximum (cutoff
+     1.92). The profile is flat to the right of kappa-hat, so a quadratic standard error misleads. Scale: at
+     kappa = 1 the true network gives 4.4 new events per patient-year at diagnosis, so kappa = 0.5 is a
+     strong effect; the fitted networks are within a factor 0.97-1.30 of the true speed.
+   - *Cost in the pilot (8 processes in parallel).* N = 391 with two starts and a 7-point profile: 16-21 min
+     per replicate, because kappa-hat wanders to 1.3-2, where more terms and 2-5x more evaluations are
+     needed. N = 2000 with one start and no profile: 6-8 min. Joint fit at N = 391: 6-9 min per replicate
+     (converged in 80-100 evaluations).
    - *Two wrong leads on speed (9 Dec).* The first pilot took 5.5-5.9 s per evaluation. Recompilation for
      new per-step term counts was not the cause (11 compiles, 6 s of a 70 s fit on an idle machine); a
      kernel with one term count for all steps and a scan over the steps compiled less but ran 2x slower and
@@ -170,9 +184,10 @@ implementing it.
    stage-1 penalty (finding 2), baseline cuts; then fill in `docs/analysis_plan.md`.
 2. ~~Download the TCGA-LUAD tarball (mutations) and rerun `scripts/phase0_cohorts.py`.~~ Done 9 Dec (finding 4).
 3. ~~Port Phase-0 checks B1-B4 into `scripts/`.~~ Done 9 Dec (finding 7).
-4. WP3 simulation study: driver and pilot done 9 Dec (finding 8); run the studies of `configs/simulation.toml`
-   (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients, behaviour at kappa = 0,
-   both estimators) and write up for gate G3.
+4. WP3 simulation study: driver, pilot and consistency check done 9 Dec (finding 8); run the studies of
+   `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
+   behaviour at kappa = 0, both estimators) and write up for gate G3. At the configured replicate numbers
+   this is about 60-80 h on the M1 Pro; first null (type-I error) and the power curve at reduced replicates.
 5. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
    collection type), then the CV driver over the model ladder with paired bootstrap CIs.
 6. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).
