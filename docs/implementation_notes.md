@@ -202,8 +202,18 @@ implementing it.
      the observed-information variance is recorded too (`p_score_obs`, NaN where the curvature is <= 0). It
      tests only the local direction (fading hazard ratios), not the saturated large-kappa shape, and costs
      about one kappa = 0 fit. Checked against the profile: score and curvature agree with a cubic fit of the
-     profile at kappa = 0.002-0.006 to within 1 % (test). Every replicate now records both tests; the `score`
-     study computes it on the 200 null cohorts (paired with the LR results).
+     profile at kappa = 0.002-0.006 to within 1 % (test). Every replicate now records both tests.
+   - *Score study done (9 Dec, the 200 null cohorts, 52 min).* On the same data, at the 5 % level:
+     LR 29 rejections (14.5 %), score test 3 (1.5 %, MC SE 0.9 %); all 3 are also LR rejections, with
+     kappa-hat 0.08-0.24. The score test holds its size but is conservative: Z has SD 0.79 instead of 1
+     (mean 0.07, 99th percentile 1.71). A sum of squared patients' scores dominated by a few long-followed
+     patients overstates the variance of the sum; such self-normalized statistics are known to be too small
+     in the tails. The observed curvature at kappa = 0 is <= 0 in 30 % of the cohorts (59 of 200); where it
+     is positive, the robust and observed variances agree in the median (ratio 1.0), and the
+     observed-information version (no rejection where the curvature is <= 0) rejects in 4.5 % (MC SE 1.5 %),
+     but that rule is ad hoc. Next: the power studies show how much power the conservative score test loses.
+     If it loses too much, calibrate Z by a parametric bootstrap from the kappa = 0 fit: it needs only
+     kappa = 0 fits and score tests, about 1.5 min per sample at N = 391.
    - *Redesign for at most 2-3 h per study (9 Dec, replaces the 20-25 h design).* The full run would have
      taken 25-30 h: the joint fits and profiles dominated (null 5.5 h, coverage on course for about 9 h).
      Changes: the coverage study was stopped after 41 replicates (coverage comes from the kappa > 0 arms of
@@ -248,12 +258,13 @@ implementing it.
    `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
    behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
    2-3 h per study since the redesign of 9 Dec, finding 8). Done: null (type-I error of the LR test 14.5 %
-   at N = 391); coverage stopped after 41 replicates. Next, one study at a time: score (running), power,
-   power_large, power_2000, oracle, constant_baseline, frailty, metabric.
+   at N = 391); coverage stopped after 41 replicates; score (score test 1.5 % on the same cohorts). Next,
+   one study at a time: power, power_large, power_2000, oracle, constant_baseline, frailty, metabric.
 5. Improving the kappa test and estimate (finding 8), in this order:
-   - make the score test primary if the `score` study shows it holds its size at N = 391; otherwise
-     calibrate the test by a parametric bootstrap from the kappa = 0 fit (B = 200 null fits, about 1-2 h
-     for one real cohort);
+   - the score test holds its size at N = 391 (1.5 %, conservative); make it primary if the power studies
+     show acceptable power, and calibrate it by a parametric bootstrap from the kappa = 0 fit (B = 200
+     kappa = 0 fits and score tests, about 1 h for one real cohort on 6 workers) to remove the
+     conservativeness;
    - report beta from the kappa = 0 fit unless kappa is supported, since the free fit trades beta_TP53
      against kappa;
    - bound kappa by what is biologically plausible, or give it a weakly informative prior, and report it

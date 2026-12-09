@@ -133,7 +133,7 @@ profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
 profile_reps = 20
 
 [study.score]                         # size of the score test on the 200 null cohorts (paired with null,
-truth = "tcga_luad"                   # which has the LR test on the same data). About 1.2 h.
+truth = "tcga_luad"                   # which has the LR test on the same data). DONE 9 Dec (52 min).
 N = [391]
 kappa = [0.0]
 reps = 200
