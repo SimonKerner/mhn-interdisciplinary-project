@@ -89,15 +89,16 @@ def cmd_calibrate(cfg, cohorts_cfg, names, data_root):
         if unknown:
             raise ValueError(f"beta given for events that are not selected: {sorted(unknown)}")
         beta = [float(tc.get("beta", {}).get(e, 0.0)) for e in ev]
-        bl = Baseline(tuple(cc["baseline_cuts"]), len(cc["stratum_levels"]))
+        bl = Baseline(tuple(cc["baseline_cuts"]), len(cc["stratum_levels"]), cc.get("baseline_shape", "stratified"),
+                      tuple((tuple(st), tuple(pc)) for st, pc in cc.get("baseline_interactions", [])))
         truth = calibrate_truth(name, data, st1.log_theta, bl, beta, tc["gamma"],
                                 info={"cohort": tc["cohort"], "N_real": data.N, "deaths_real": int(data.event.sum()),
                                       "stage1_lam": st1.lam, "stage1_penalty": st1.penalty,
                                       "strata": cc["stratum_levels"]})
         path = OUT / f"truth_{name}.json"
         truth.save(path)
-        print(f"{name}: {data.N} patients, {data.event.sum()} deaths, {data.n} events, stage-1 lambda {st1.lam:.4g}"
-              f" -> {path}")
+        print(f"{name}: {data.N} patients, {data.event.sum()} deaths, {data.n} events, stage-1 lambda {st1.lam:.4g}, "
+              f"fitted baseline {bl.shape} ({bl.n_params} parameters) -> {path}")
         print("  beta  :", dict(zip(ev, beta)))
         print("  rates :", np.round(truth.info["smoothed_rates"], 3).tolist())
 

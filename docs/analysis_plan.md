@@ -6,7 +6,7 @@ The values in `configs/cohorts.toml` are the proposals referred to here.
 | Item | Proposal | Decision |
 | --- | --- | --- |
 | Endpoint TCGA-LUAD | overall survival from diagnosis (TCGA-CDR); PFS, DSS as sensitivity | |
-| Endpoint METABRIC ER+ | overall survival; breast-cancer-specific as secondary? (open question) | |
+| Endpoint METABRIC ER+ | overall survival with an additive background hazard for other-cause deaths (review 3.6; 410 of 847 deaths); breast-cancer-specific as sensitivity (open question) | |
 | Horizons | 3 and 5 years | |
 | Exclusions TCGA-LUAD | outside PanCanAtlas freeze, OS <= 0, neoadjuvant treatment, prior malignancy (main analysis) | |
 | Exclusions METABRIC | ER negative (IHC), no survival, tumour not profiled, NPI missing | |
@@ -14,11 +14,14 @@ The values in `configs/cohorts.toml` are the proposals referred to here.
 | Covariates on the death rate | age (per 10 years); sex (TCGA-LUAD) | |
 | Strata (baseline) | TCGA-LUAD: stage I / II / III / IV. METABRIC: NPI good / moderate / poor (stage missing for 371 of 1,444) | |
 | Baseline cuts (years) | LUAD 0, 0.5, 1, 2, 3; METABRIC 0, 1, 2, 3, 5, 10 | |
+| Baseline shape | LUAD shared: stage level + time shape + stage I x first year (8 parameters instead of 19; review 3.4). METABRIC stratified (17) | |
 | Stage-1 network | oMHN with `mhn`, in-fold genotypes, penalty `SYM_SPARSE` (see implementation notes, finding 2), lambda by inner CV | |
 | kappa | bounded [0, 2] per year; grid 0, 0.05, 0.1, 0.25, 0.5 + profile likelihood | |
 | Folds | patient level, 5 folds x 10 repeats, stratified by event and stratum, seed 20261208 | |
-| Primary metric (RQ1) | Uno's C at 3 and 5 years; non-inferiority margin 0.02 vs best Cox (to agree) | |
-| Secondary | integrated Brier score to 5 years, calibration at 3 years, held-out log-likelihood (full-likelihood models) | |
+| Primary metric (RQ1) | proposed after the review (3.3): IPCW Brier score at 3 and 5 years and IBS to 5 years (proper scoring rules), margin to agree; previously Uno's C with margin 0.02 | |
+| Secondary | Uno's C and time-dependent AUC at 3 and 5 years (risk = 1 - S(tau) for every model), calibration at 3 years (slope, ICI), held-out log-likelihood (full-likelihood models) | |
+| Censoring weights | reverse KM stratified by collection type (TCGA-LUAD) / sub-cohort (METABRIC) | |
+| Reporting | TRIPOD+AI (Collins et al. 2024) instead of TRIPOD 2015 | |
 
 ## Cohort numbers from Phase 0 (8 Dec 2026, `scripts/phase0_cohorts.py`, cBioPortal datahub)
 

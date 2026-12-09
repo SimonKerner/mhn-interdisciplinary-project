@@ -39,7 +39,7 @@ class Truth:
     name: str
     log_theta: np.ndarray                 # oMHN, (n + 1) x n
     params: SurvivalParams                # kappa is set per scenario (``at_kappa``)
-    baseline: Baseline
+    baseline: Baseline                    # cuts and strata of the simulation; its shape is the FITTED model's
     Z_pool: np.ndarray                    # covariate rows to resample (M x p)
     stratum_pool: np.ndarray              # stratum of the same rows (M,)
     censor_time: np.ndarray               # observed times and events of the real cohort, for the
@@ -62,7 +62,9 @@ class Truth:
     # ------------------------------------------------------------------ persistence (JSON)
     def to_dict(self) -> dict:
         return {"name": self.name, "log_theta": self.log_theta.tolist(), "params": self.params.as_dict(),
-                "baseline": {"cuts": list(self.baseline.cuts), "n_strata": self.baseline.n_strata},
+                "baseline": {"cuts": list(self.baseline.cuts), "n_strata": self.baseline.n_strata,
+                             "shape": self.baseline.shape,
+                             "interactions": [[list(st), list(pc)] for st, pc in self.baseline.interactions]},
                 "Z_pool": self.Z_pool.tolist(), "stratum_pool": self.stratum_pool.tolist(),
                 "censor_time": self.censor_time.tolist(), "censor_event": self.censor_event.tolist(),
                 "event_names": list(self.event_names), "covariate_names": list(self.covariate_names),
@@ -73,7 +75,9 @@ class Truth:
         p = d["params"]
         return cls(d["name"], np.asarray(d["log_theta"], float),
                    SurvivalParams(p["alpha"], p["beta"], p["gamma"], p["log_baseline"], p["kappa"]),
-                   Baseline(tuple(d["baseline"]["cuts"]), d["baseline"]["n_strata"]),
+                   Baseline(tuple(d["baseline"]["cuts"]), d["baseline"]["n_strata"],
+                            d["baseline"].get("shape", "stratified"),
+                            tuple((tuple(st), tuple(pc)) for st, pc in d["baseline"].get("interactions", []))),
                    np.asarray(d["Z_pool"], float).reshape(len(d["stratum_pool"]), -1),
                    np.asarray(d["stratum_pool"], int), np.asarray(d["censor_time"], float),
                    np.asarray(d["censor_event"], int), tuple(d["event_names"]), tuple(d["covariate_names"]),

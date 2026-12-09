@@ -90,3 +90,13 @@ def test_replicate_end_to_end_and_summary():
     assert len(tab) == 3 and set(tab.reps) == {1}
     assert {"reject_rate", "coverage", "beta_rmse_mean"} <= set(tab.columns)
 
+
+def test_truth_roundtrip_keeps_shared_baseline_shape(tmp_path):
+    from dataclasses import replace
+
+    data, _ = _real_like(N=500)
+    truth = calibrate_truth("toy", data, LOG_THETA, Baseline(CUTS, 2), beta=[0.5, -0.3, 0.4], gamma=[0.3])
+    shared = Baseline(CUTS, 2, shape="shared", interactions=(((0,), (0,)),))
+    t = replace(truth, baseline=shared)
+    t.save(tmp_path / "t.json")
+    assert Truth.load(tmp_path / "t.json").baseline == shared

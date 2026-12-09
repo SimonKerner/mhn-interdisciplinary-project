@@ -20,7 +20,7 @@ implementing it.
 | G2 | A1, A2, A3, A5, B1, B2 | `tests/` | **all pass** (see below) |
 | WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done |
 | WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec, pilot run; full runs pending (finding 8) |
-| WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done; CV driver and bootstrap next |
+| WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done (stratified Cox prediction order fixed 9 Dec, risk = 1 - S(tau)); calibration, time-dependent AUC, CV driver and bootstrap next |
 | WP5 | Tests, pinned environment, CI | `tests/`, `requirements-lock.txt`, `.github/workflows/tests.yml` | done |
 
 ## Acceptance tests (gate G2)
@@ -128,6 +128,32 @@ implementing it.
      0.45 s, fit at kappa = 0 33 s, free-kappa fit 71 s, about 4-5x faster than the 2-vCPU numbers of
      finding 6; one JAX thread is as fast as all, so replicates run one per core (`--workers`).
 
+9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
+   (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
+   models) and raised the following; every testable claim was reproduced before acting on it.
+   - *3.1, fixed:* `CoxModel.predict_survival` returned the predictions of a **stratified** lifelines model
+     grouped by stratum, i.e. attached to the wrong patients (Uno's C 0.430 instead of 0.631 in the review's
+     simulation). Columns are now re-aligned by label; `tests/test_baselines.py` checks batch vs row-by-row.
+     No result was affected (the WP4 driver does not exist yet).
+   - *3.2, fixed:* the partial hazard of a stratified Cox model drops the stratum (2 distinct scores instead
+     of 8). `predict_risk(..., tau)` now returns 1 - S(tau | x, z, stratum) for every model; the partial hazard
+     is still available as `predict_partial_hazard`, documented as not a risk score.
+   - *3.4, option implemented:* TCGA-LUAD has 138 deaths for 33 parameters (about 4 per parameter), and stage
+     IV has no death in (0.5, 1] y, so that free baseline level runs to the bound. `Baseline(shape="shared",
+     interactions=...)` gives log b[s, m] = eta_s + psi_m plus chosen stratum-by-piece terms; with stage I x
+     first year that is 8 baseline parameters instead of 19 (22 in all). Exact gradients and the bridge to a
+     Poisson GLM at kappa = 0 are tested (`tests/test_baseline_shape.py`). Proposed for TCGA-LUAD in
+     `configs/cohorts.toml`; METABRIC stays stratified. To decide at G1.
+   - *Open, before WP4:* proper scoring rules as primary RQ1 metrics (Brier / IBS; Uno's C is not proper for
+     t-year risks, Blanche et al. 2019), time-dependent AUC and calibration (slope, ICI) in `metrics.py`;
+     censoring weights stratified by collection type (3.5; the Phase-0 checks of finding 7 already cover the
+     reverse Cox and the survival comparison).
+   - *Open, before the METABRIC fit:* additive background hazard for other-cause deaths under OS (3.6:
+     S_OS = S_sMHN exp(-int m), f_OS = (f_sMHN + m S_sMHN) exp(-int m)); 410 of 847 ER+ deaths are of other
+     causes.
+   - *Open, later:* delayed entry (3.7; needed for MSK / GENIE cohorts), parametric bootstrap of the kappa
+     test and a two-stage bootstrap for the kappa interval (3.8, WP3), TRIPOD+AI instead of TRIPOD at G4.
+
 ## Next steps (proposed order)
 
 1. G1 with the supervisor: endpoint, horizons, candidate genes and events, strata (NPI vs stage in METABRIC),
@@ -137,4 +163,6 @@ implementing it.
 4. WP3 simulation study: driver and pilot done 9 Dec (finding 8); run the studies of `configs/simulation.toml`
    (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients, behaviour at kappa = 0,
    both estimators) and write up for gate G3.
-5. WP4: CV driver over the model ladder with paired bootstrap CIs.
+5. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
+   collection type), then the CV driver over the model ladder with paired bootstrap CIs.
+6. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).
