@@ -361,11 +361,14 @@ class SurvivalEngine:
     data, baseline : the patients and the baseline specification.
     dt_max : longest grid step in years (the grid also contains every baseline cut). Longer steps need
              fewer matrix-vector products in total; every step gets its own number of terms.
-    chunk_size : patients per jitted evaluation (memory vs. compile size).
+    chunk_size : most patients per jitted evaluation. The patients are split into equal chunks of at most
+                 this size (rounded up to a multiple of 8), so that little work goes to padding. Small
+                 chunks keep the stored terms of the backward pass in cache: on an M1 Pro a gradient
+                 costs 1.35 ms per patient row at 32-64 and 1.74 ms at 256 (n = 10, K = 80).
     tail_tol : bound on the omitted uniformization tail per grid step.
     """
 
-    def __init__(self, data: SurvivalData, baseline: Baseline, *, dt_max: float = 5.0, chunk_size: int = 256,
+    def __init__(self, data: SurvivalData, baseline: Baseline, *, dt_max: float = 5.0, chunk_size: int = 64,
                  tail_tol: float = 1e-13):
         if data.N == 0:
             raise ValueError("no patients")
@@ -384,9 +387,12 @@ class SurvivalEngine:
         self.H = np.clip(data.time[None, :] - self.grid[:-1, None], 0.0, self.width[:, None])   # (M, N)
         # strata present, for the uniformization bound
         self._strata_present = np.unique(data.stratum)
-        # fixed-size chunks of patients sorted by follow-up, so that chunks of short follow-up skip the late
-        # grid steps; padding with zero-weight copies of the chunk's first patient
-        self.chunk_size = int(min(chunk_size, data.N))
+        # equal chunks of patients sorted by follow-up, so that chunks of short follow-up skip the late grid
+        # steps; padding with zero-weight copies of the chunk's first patient. N = 391 with chunks of 256 would
+        # compute 512 rows; equal chunks of at most 64 compute 7 x 56 = 392.
+        n_chunks = int(math.ceil(data.N / chunk_size))
+        size = int(math.ceil(data.N / n_chunks))
+        self.chunk_size = min(int(chunk_size), 8 * int(math.ceil(size / 8)))
         order = np.argsort(data.time, kind="stable")
         self._chunks = []
         for start in range(0, data.N, self.chunk_size):
@@ -505,7 +511,7 @@ class SurvivalEngine:
 # predictions
 # --------------------------------------------------------------------------------------------------
 def predict_survival(theta, params: SurvivalParams, X, times, baseline: Baseline, *, Z=None, stratum=None,
-                     dt_max: float = 5.0, chunk_size: int = 256) -> np.ndarray:
+                     dt_max: float = 5.0, chunk_size: int = 64) -> np.ndarray:
     """S(t | x, z, stratum) for every patient (rows) and every time in ``times`` (columns)."""
     X = np.asarray(X)
     times = np.atleast_1d(np.asarray(times, dtype=float))

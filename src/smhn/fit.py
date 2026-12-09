@@ -123,7 +123,7 @@ def fit_survival(engine: SurvivalEngine, theta, *, kappa: float | None = None, i
         z0[layout.i_kappa] = min(max(float(k0), kb[0]), kb[1])
         res = _lbfgsb(fun, z0, bounds, maxiter, gtol, ftol)
         log.append({"kappa_start": float(k0), "objective": float(res.fun), "kappa": float(res.x[layout.i_kappa]),
-                    "converged": bool(res.success)})
+                    "converged": bool(res.success), "n_iter": int(res.nit), "n_eval": int(res.nfev)})
         if best is None or res.fun < best.fun:
             best = res
     params = layout.to_params(best.x)
@@ -215,7 +215,8 @@ def fit_joint(engine: SurvivalEngine, log_theta_init, cs_counts, *, lam: float, 
         w0[n_lt + layout.i_kappa] = min(max(float(k0), kb[0]), kb[1])
         res = _lbfgsb(fun, w0, bounds, maxiter, gtol, ftol)
         log.append({"kappa_start": float(k0), "objective": float(res.fun),
-                    "kappa": float(res.x[n_lt + layout.i_kappa]), "converged": bool(res.success)})
+                    "kappa": float(res.x[n_lt + layout.i_kappa]), "converged": bool(res.success),
+                    "n_iter": int(res.nit), "n_eval": int(res.nfev), "message": str(res.message)})
         if best is None or res.fun < best.fun:
             best = res
     lt_hat = best.x[:n_lt].reshape(shape)

@@ -52,6 +52,18 @@ def test_too_large_rate_raises_instead_of_failing_silently():
         eng.loglik(lt, p)
 
 
+def test_chunks_are_equal_and_cover_every_patient_once():
+    # equal chunks of at most chunk_size, rounded up to a multiple of 8: N = 391 -> 7 x 56 rows, not 2 x 256
+    for N, cs, expect in [(391, 64, 56), (391, 256, 200), (500, 64, 64), (30, 7, 7), (10, 64, 16)]:
+        lt, p, bl, d = _case(N=N)
+        eng = SurvivalEngine(d, bl, chunk_size=cs)
+        assert eng.chunk_size == expect
+        idx = np.concatenate([c[0] for c in eng._chunks])
+        assert np.array_equal(np.sort(idx), np.arange(N))
+        assert all(len(full) == expect and w.sum() == len(i) for i, full, w in eng._chunks)
+        assert len(eng._chunks) * expect - N < 8 * len(eng._chunks)
+
+
 def test_chunking_and_prediction_are_consistent():
     lt, p, bl, d = _case(N=30)
     a = SurvivalEngine(d, bl, chunk_size=7).loglik_terms(lt, p)

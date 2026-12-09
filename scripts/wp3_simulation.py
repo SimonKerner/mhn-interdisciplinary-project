@@ -5,9 +5,11 @@
     python scripts/wp3_simulation.py summary                               # -> results/wp3/summary.{csv,md}
 
 Studies and truths are defined in configs/simulation.toml. ``run`` is resumable: replicates already in the
-.jsonl file are skipped, so an interrupted run continues where it stopped. Every worker runs JAX on one
-thread; use about as many workers as cores. Seeds are derived from the scenario and the replicate number,
-so results do not depend on the number of workers or the order of completion.
+.jsonl file are skipped, so an interrupted run continues where it stopped. The workers ask XLA for one
+thread, but in jax 0.7.1 XLA still splits large loops over a pool of all cores, so a worker uses about 3
+cores; on a 10-core Mac the throughput is flat from 6 to 8 workers (implementation notes, finding 8). Run
+one study at a time. Seeds are derived from the scenario and the replicate number, so results do not depend
+on the number of workers or the order of completion.
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ def scenario_list(name: str, st: dict) -> list[dict]:
             sc = {"study": name, "truth": st["truth"], "N": int(N), "kappa": float(kappa),
                   "frailty_var": float(st.get("frailty_var", 0.0)), "oracle_theta": bool(st.get("oracle_theta", False)),
                   "profile_grid": st.get("profile_grid"), "joint": bool(st.get("joint", False)),
+                  "joint_maxiter": int(st.get("joint_maxiter", 3000)),
                   "fit_cuts": st.get("fit_cuts"), "kappa_starts": st.get("kappa_starts", [0.1, 0.5]),
                   "kappa_max": float(st.get("kappa_max", 2.0))}
             sc["key"] = (f"{name}|{sc['truth']}|N={N}|kappa={kappa:g}|frailty={sc['frailty_var']:g}"
@@ -47,6 +50,14 @@ def scenario_list(name: str, st: dict) -> list[dict]:
 
 def replicate_seed(key: str, rep: int) -> int:
     return int(np.random.SeedSequence([zlib.crc32(key.encode()), rep]).generate_state(1)[0])
+
+
+def _progress_logger(path: str, prefix: str):
+    """Append one timestamped line per call (short single writes to an O_APPEND file do not interleave)."""
+    def log(msg):
+        with open(path, "a") as fh:
+            fh.write(f"{time.strftime('%H:%M:%S')} pid {os.getpid()} {prefix} {msg}\n")
+    return log
 
 
 def _work(args):
@@ -64,7 +75,8 @@ def _work(args):
     rec = run_replicate(truth, sc["N"], sc["kappa"], replicate_seed(sc["key"], rep), frailty_var=sc["frailty_var"],
                         oracle_theta=sc["oracle_theta"], stage1_penalty=stage1_penalty, fit_baseline=fit_bl,
                         kappa_max=sc["kappa_max"], kappa_starts=tuple(sc["kappa_starts"]),
-                        profile_grid=sc["profile_grid"], joint=sc["joint"])
+                        profile_grid=sc["profile_grid"], joint=sc["joint"], joint_maxiter=sc["joint_maxiter"],
+                        log=_progress_logger(str(OUT / f"{sc['study']}.log"), f"rep {rep}"))
     rec.update({"study": sc["study"], "scenario": sc["key"], "rep": rep})
     return rec
 
@@ -118,10 +130,12 @@ def cmd_run(cfg, study, reps, workers):
     penalty = cfg["truth"][st["truth"]].get("stage1_penalty", "SYM_SPARSE")
     jobs = [(sc, rep, truth_path, penalty) for sc in scenario_list(study, st) for rep in range(R)
             if (sc["key"], rep) not in done]
-    print(f"{study}: {len(jobs)} replicates to run ({len(done)} already done), {workers} workers", flush=True)
+    print(f"{study}: {len(jobs)} replicates to run ({len(done)} already done), {workers} workers; "
+          f"progress in {OUT / (study + '.log')}", flush=True)
     if not jobs:
         return
-    # one JAX thread per worker (set before the workers import jax)
+    # fewer JAX threads per worker (set before the workers import jax). This stops Eigen's threading of
+    # dot products; XLA's own loop splitting still uses all cores (jax 0.7.1, no flag for it)
     os.environ["XLA_FLAGS"] = "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1"
     os.environ["OMP_NUM_THREADS"] = "1"
     t0 = time.time()

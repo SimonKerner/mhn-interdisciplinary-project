@@ -248,17 +248,24 @@ def _params_record(prefix: str, p: SurvivalParams) -> dict:
 def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var: float = 0.0,
                   oracle_theta: bool = False, stage1_penalty: str = "SYM_SPARSE", stage1_lam: float | None = None,
                   fit_baseline: Baseline | None = None, kappa_max: float = 2.0, kappa_starts=(0.1, 0.5),
-                  profile_grid=None, joint: bool = False, chunk_size: int = 256) -> dict:
+                  profile_grid=None, joint: bool = False, joint_maxiter: int = 3000, chunk_size: int = 64,
+                  log=None) -> dict:
     """Simulate one cohort and fit it; returns a flat record (JSON-serializable).
 
     fit_baseline : baseline of the fitted model (default: the true cuts and strata). A constant baseline
                    here is the misspecification scenario of the plan (rising hazard absorbed by kappa).
     profile_grid : kappa values for the profile likelihood (None: no profile). The free-kappa fit is added to
                    the grid before the interval is computed.
-    joint        : also fit the joint model, started from the two-stage solution.
+    joint        : also fit the joint model, started from the two-stage solution (at most ``joint_maxiter``
+                   L-BFGS-B iterations; ``converged_joint`` and ``joint_n_eval`` say whether that was enough).
+    log          : optional callable(str), called at the start and end of every step (progress of long runs).
     """
     from .fit import fit_joint, fit_survival, kappa_lr_test, profile_interval, profile_kappa
     from .progression import fit_progression
+
+    def note(msg):
+        if log is not None:
+            log(f"N={N} kappa={kappa:g} seed={seed} {msg} [{(_time.perf_counter() - t_start) / 60:.1f} min]")
 
     t_start = _time.perf_counter()
     rng = np.random.default_rng(seed)
@@ -268,6 +275,7 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
            "beta_true": truth.params.beta.tolist(), "gamma_true": truth.params.gamma.tolist()}
     timing = {}
 
+    note("start (stage 1)")
     t0 = _time.perf_counter()
     if oracle_theta:
         log_theta, lam = truth.log_theta, None
@@ -282,14 +290,17 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
     bl = fit_baseline if fit_baseline is not None else truth.baseline
     if fit_baseline is not None and fit_baseline.n_strata == 1:
         data = replace(data, stratum=np.zeros(N, dtype=int))
-    eng = SurvivalEngine(data, bl, chunk_size=min(chunk_size, N))
+    eng = SurvivalEngine(data, bl, chunk_size=chunk_size)
 
+    note("fit kappa = 0")
     t0 = _time.perf_counter()
     null = fit_survival(eng, theta, kappa=0.0)
     timing["fit_kappa0"] = _time.perf_counter() - t0
+    note(f"fit free kappa ({len(kappa_starts)} starts)")
     t0 = _time.perf_counter()
     free = fit_survival(eng, theta, kappa_max=kappa_max, kappa_starts=kappa_starts, init=null.params)
     timing["fit_free"] = _time.perf_counter() - t0
+    n_eval = {"kappa0": sum(st["n_eval"] for st in null.starts), "free": sum(st["n_eval"] for st in free.starts)}
     if free.loglik < null.loglik:                        # kappa = 0 is inside the free model: keep the better
         free = replace(free, params=null.params, loglik=null.loglik, objective=null.objective)
     ll_free = free.loglik
@@ -301,6 +312,7 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
                 "converged_free": free.converged, "free_starts": free.starts})
 
     if profile_grid is not None:
+        note(f"profile ({len(profile_grid)} points)")
         t0 = _time.perf_counter()
         prof = profile_kappa(eng, theta, grid=profile_grid, init=null.params)
         prof = pd.concat([prof, pd.DataFrame([{"kappa": free.params.kappa, "loglik": ll_free,
@@ -313,10 +325,13 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
                     "profile": prof[["kappa", "loglik"]].to_dict(orient="list")})
 
     if joint and not oracle_theta:
+        note("joint fit")
         t0 = _time.perf_counter()
         jt = fit_joint(eng, log_theta, state_counts(data.X), lam=lam, penalty=stage1_penalty, surv_init=free.params,
-                       kappa_max=kappa_max, kappa_starts=(free.params.kappa,))
+                       kappa_max=kappa_max, kappa_starts=(free.params.kappa,), maxiter=joint_maxiter)
         timing["fit_joint"] = _time.perf_counter() - t0
+        n_eval["joint"] = sum(st["n_eval"] for st in jt.starts)
+        rec["joint_message"] = jt.starts[0].get("message", "")
         th_j = np.asarray(split_log_theta(jt.log_theta)[0])
         rec.update(_params_record("jt", jt.params))
         rec.update({"ll_joint": jt.loglik, "converged_joint": jt.converged,
@@ -325,6 +340,8 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
 
     timing["total"] = _time.perf_counter() - t_start
     rec["timing"] = timing
+    rec["n_eval"] = n_eval
+    note("done")
     return rec
 
 

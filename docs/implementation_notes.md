@@ -124,9 +124,19 @@ implementing it.
      matters for kappa: the time trend of the hazard is exactly what kappa can absorb.
    - *Genotype and stage are drawn independently* (genotypes from the network, stage with the covariates):
      a simplification; stage is a stratum, so it does not bias beta in the fit.
-   - *Speed on an Apple-silicon Mac* (`scripts/benchmark_engine.py`, N = 500, n = 10): value + gradient
-     0.45 s, fit at kappa = 0 33 s, free-kappa fit 71 s, about 4-5x faster than the 2-vCPU numbers of
-     finding 6; one JAX thread is as fast as all, so replicates run one per core (`--workers`).
+   - *Speed on an M1 Pro (8 + 2 cores)*, LUAD truth, N = 391, n = 10, K up to 80 terms per step: value +
+     gradient 0.43 s; fit at kappa = 0 plus free-kappa fit (70 evaluations) 41 s alone. The XLA flags for
+     one thread have no effect in jax 0.7.1: XLA splits large loops over a pool of all cores, and a process
+     uses about 3 cores. Parallel replicates therefore saturate early: per pair of fits 41 s with 1 process,
+     19.5 s with 4 and 17.8 s with 8 in parallel (each process 3.2x slower than alone; compile time rises
+     from 8 s to 33 s per process). Use 6-8 workers and run one study at a time.
+   - *Two wrong leads on speed (9 Dec).* The first pilot took 5.5-5.9 s per evaluation. Recompilation for
+     new per-step term counts was not the cause (11 compiles, 6 s of a 70 s fit on an idle machine); a
+     kernel with one term count for all steps and a scan over the steps compiled less but ran 2x slower and
+     was dropped. The causes were two pilots running at once (16 processes of ~3 threads on 10 cores) and
+     chunks of 256 patients, which padded N = 391 to 512 rows and spilled the stored terms of the backward
+     pass out of cache. Equal chunks of at most 64 (7 x 56 rows for N = 391) halved the gradient time
+     (0.89 s -> 0.43 s); results are identical.
 
 9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
    (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
