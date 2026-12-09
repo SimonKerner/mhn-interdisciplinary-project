@@ -18,7 +18,8 @@ implementing it.
 | WP2 | Two-stage and joint estimators, penalties | `smhn/fit.py` | done (L2 / smoothed L1 on beta, mhn penalties on Theta) |
 | WP2 | kappa bounds, several starts, grid + profile | `fit_survival`, `profile_kappa`, `profile_interval`, `kappa_lr_test` | done |
 | G2 | A1, A2, A3, A5, B1, B2 | `tests/` | **all pass** (see below) |
-| WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done; the simulation study itself is next |
+| WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done |
+| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec, pilot run; full runs pending (finding 8) |
 | WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done; CV driver and bootstrap next |
 | WP5 | Tests, pinned environment, CI | `tests/`, `requirements-lock.txt`, `.github/workflows/tests.yml` | done |
 
@@ -110,12 +111,30 @@ implementing it.
      deletion call may be technical (tumour purity, batch); to discuss, with a sensitivity analysis that adds
      collection type as a covariate or drops CDKN2A del.
 
+8. **WP3 simulation study (9 Dec 2026).** `scripts/wp3_simulation.py calibrate | run <study> | summary`,
+   studies in `configs/simulation.toml` (null, power, coverage, joint, frailty, constant_baseline, oracle,
+   metabric; all proposed). Design points:
+   - *No real-data survival result is read* (G3): the truth uses the stage-1 network of the real genotypes,
+     crude death rates per stratum and piece, resampled covariate/stratum rows and the reverse KM of
+     censoring; beta and gamma are fixed literature-sized values, not estimates from the cohorts.
+   - *Baseline calibration accounts for selection and censoring.* Dividing the crude rates by the mean risk
+     at diagnosis makes later pieces too low, because high-risk patients die first (simulated rates 13-21 %
+     below target in a test). `baseline_levels` solves piece by piece for the level that reproduces the
+     crude rate under the cohort's own censoring; simulated rates now agree within MC error (< 1.5 %). This
+     matters for kappa: the time trend of the hazard is exactly what kappa can absorb.
+   - *Genotype and stage are drawn independently* (genotypes from the network, stage with the covariates):
+     a simplification; stage is a stratum, so it does not bias beta in the fit.
+   - *Speed on an Apple-silicon Mac* (`scripts/benchmark_engine.py`, N = 500, n = 10): value + gradient
+     0.45 s, fit at kappa = 0 33 s, free-kappa fit 71 s, about 4-5x faster than the 2-vCPU numbers of
+     finding 6; one JAX thread is as fast as all, so replicates run one per core (`--workers`).
+
 ## Next steps (proposed order)
 
 1. G1 with the supervisor: endpoint, horizons, candidate genes and events, strata (NPI vs stage in METABRIC),
    stage-1 penalty (finding 2), baseline cuts; then fill in `docs/analysis_plan.md`.
 2. ~~Download the TCGA-LUAD tarball (mutations) and rerun `scripts/phase0_cohorts.py`.~~ Done 9 Dec (finding 4).
 3. ~~Port Phase-0 checks B1-B4 into `scripts/`.~~ Done 9 Dec (finding 7).
-4. WP3 simulation study (`scripts/` + `smhn.simulate`): bias of beta, coverage of the kappa interval, power
-   curve 500-2,000 patients, behaviour at kappa = 0, both estimators (gate G3).
+4. WP3 simulation study: driver and pilot done 9 Dec (finding 8); run the studies of `configs/simulation.toml`
+   (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients, behaviour at kappa = 0,
+   both estimators) and write up for gate G3.
 5. WP4: CV driver over the model ladder with paired bootstrap CIs.

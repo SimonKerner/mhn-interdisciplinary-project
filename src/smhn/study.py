@@ -1,0 +1,367 @@
+"""WP3 simulation study (experiment design): a known truth, one replicate = simulate + fit, summaries.
+
+The truth is calibrated to a real cohort *without reading any survival-model result* (gate G3: estimator
+behaviour is known before real-data results are read):
+
+* progression network: the stage-1 oMHN fitted to the cohort's genotypes (stage 1 is not part of any
+  model comparison);
+* baseline: crude death rates per stratum and piece (Phase 0), smoothed by a Poisson model with stratum and
+  piece effects, and rescaled so that at kappa = 0 the expected rates match the crude ones;
+* covariates and strata: rows of the cohort, resampled together;
+* censoring: the cohort's reverse Kaplan-Meier;
+* beta and gamma: fixed scenario values, not estimated from the cohort.
+
+A replicate draws a cohort of size N with speed kappa from this truth, fits stage 1 (or uses the true
+network: ``oracle_theta``), the model at kappa = 0 and with free kappa (likelihood-ratio test of
+kappa = 0 on the boundary), optionally the kappa profile likelihood (interval and its coverage) and the
+joint fit (network shift between joint and two-stage, check C2), and returns one flat record.
+"""
+from __future__ import annotations
+
+import json
+import math
+import time as _time
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .crosssection import split_log_theta, state_counts, state_distribution
+from .generator import state_bits
+from .survival import Baseline, SurvivalData, SurvivalEngine, SurvivalParams
+
+
+@dataclass
+class Truth:
+    """Everything needed to simulate cohorts like a given real cohort."""
+
+    name: str
+    log_theta: np.ndarray                 # oMHN, (n + 1) x n
+    params: SurvivalParams                # kappa is set per scenario (``at_kappa``)
+    baseline: Baseline
+    Z_pool: np.ndarray                    # covariate rows to resample (M x p)
+    stratum_pool: np.ndarray              # stratum of the same rows (M,)
+    censor_time: np.ndarray               # observed times and events of the real cohort, for the
+    censor_event: np.ndarray              # reverse Kaplan-Meier censoring sampler
+    event_names: tuple = ()
+    covariate_names: tuple = ()
+    info: dict = field(default_factory=dict)
+
+    @property
+    def n(self) -> int:
+        return self.log_theta.shape[1]
+
+    @property
+    def theta(self) -> np.ndarray:
+        return np.asarray(split_log_theta(self.log_theta)[0])
+
+    def at_kappa(self, kappa: float) -> SurvivalParams:
+        return replace(self.params, kappa=float(kappa))
+
+    # ------------------------------------------------------------------ persistence (JSON)
+    def to_dict(self) -> dict:
+        return {"name": self.name, "log_theta": self.log_theta.tolist(), "params": self.params.as_dict(),
+                "baseline": {"cuts": list(self.baseline.cuts), "n_strata": self.baseline.n_strata},
+                "Z_pool": self.Z_pool.tolist(), "stratum_pool": self.stratum_pool.tolist(),
+                "censor_time": self.censor_time.tolist(), "censor_event": self.censor_event.tolist(),
+                "event_names": list(self.event_names), "covariate_names": list(self.covariate_names),
+                "info": self.info}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Truth":
+        p = d["params"]
+        return cls(d["name"], np.asarray(d["log_theta"], float),
+                   SurvivalParams(p["alpha"], p["beta"], p["gamma"], p["log_baseline"], p["kappa"]),
+                   Baseline(tuple(d["baseline"]["cuts"]), d["baseline"]["n_strata"]),
+                   np.asarray(d["Z_pool"], float).reshape(len(d["stratum_pool"]), -1),
+                   np.asarray(d["stratum_pool"], int), np.asarray(d["censor_time"], float),
+                   np.asarray(d["censor_event"], int), tuple(d["event_names"]), tuple(d["covariate_names"]),
+                   d.get("info", {}))
+
+    def save(self, path) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        Path(path).write_text(json.dumps(self.to_dict()))
+
+    @classmethod
+    def load(cls, path) -> "Truth":
+        return cls.from_dict(json.loads(Path(path).read_text()))
+
+
+def smoothed_rates(data: SurvivalData, baseline: Baseline) -> np.ndarray:
+    """Death rates per stratum and piece (n_strata x n_pieces) from a Poisson model with stratum and piece
+    effects (no interaction): a smooth version of the crude rates that is never 0 in sparse cells."""
+    import statsmodels.api as sm
+
+    from .phase0 import split_person_time
+
+    sp = split_person_time(data.time, data.event, baseline.cuts)
+    sp["stratum"] = data.stratum[sp["patient"].to_numpy()]
+    X = pd.concat([pd.Series(1.0, index=sp.index, name="const"),
+                   pd.get_dummies(sp["stratum"], prefix="s", drop_first=True, dtype=float),
+                   pd.get_dummies(sp["piece"], prefix="m", drop_first=True, dtype=float)], axis=1)
+    fit = sm.GLM(sp["death"], X, family=sm.families.Poisson(), offset=np.log(sp["exposure"])).fit()
+    S, M = baseline.n_strata, baseline.n_pieces
+    out = np.empty((S, M))
+    for s in range(S):
+        for m in range(M):
+            v = fit.params["const"]
+            v += fit.params.get(f"s_{s}", 0.0) if s > 0 else 0.0
+            v += fit.params.get(f"m_{m}", 0.0) if m > 0 else 0.0
+            out[s, m] = math.exp(v)
+    return out
+
+
+def _bin_types(w, p, n_bins: int = 512):
+    """Merge patient types with nearly equal weight (bins of log w); returns (weights, shares)."""
+    w, p = np.asarray(w, float), np.asarray(p, float)
+    lw = np.log(w)
+    if lw.max() - lw.min() < 1e-12:
+        return np.array([w[0]]), np.array([p.sum()])
+    b = np.minimum(((lw - lw.min()) / (lw.max() - lw.min()) * n_bins).astype(int), n_bins - 1)
+    P = np.bincount(b, weights=p, minlength=n_bins)
+    W = np.bincount(b, weights=p * w, minlength=n_bins)
+    keep = P > 0
+    return W[keep] / P[keep], P[keep]
+
+
+def baseline_levels(rates, cuts, weights, probs, *, censor_surv=None, t_end: float | None = None,
+                    dt: float = 0.02) -> np.ndarray:
+    """Log baseline level of every piece such that the crude death rate (deaths / person-time) of a
+    heterogeneous population equals ``rates[m]`` in every piece, at kappa = 0.
+
+    weights : relative death rate exp(beta^T x + gamma^T z) of every patient type; probs: their shares.
+    Patients with a high rate die first, so the at-risk population becomes healthier over time; matching the
+    rate at diagnosis only (dividing by E[weights]) would make every later piece too low. Pieces are solved
+    in order (one root per piece).
+
+    Without censoring the crude counts are exact: deaths A_j (1 - e^{-r w_j h}) and exposure
+    A_j (1 - e^{-r w_j h}) / (r w_j), A_j the share alive at the start of a piece of width h. With
+    ``censor_surv`` (G(t) = P(C > t), e.g. ``metrics.CensoringKM`` of the real cohort) the crude rates are those
+    observed under the same censoring, which matters in long pieces where the population changes: pieces are
+    split into steps of ``dt`` with G constant within a step; the open last piece ends at ``t_end``.
+    """
+    from scipy.optimize import brentq
+
+    w = np.asarray(weights, float)
+    A = np.asarray(probs, float).copy()
+    cuts = np.asarray(cuts, float)
+    if censor_surv is not None:
+        if t_end is None:
+            raise ValueError("t_end is needed with censoring")
+        ends = np.r_[cuts[1:], max(float(t_end), cuts[-1] + dt)]
+    else:
+        ends = np.r_[cuts[1:], np.inf]
+    out = np.empty(len(cuts))
+    for m, (a, b) in enumerate(zip(cuts, ends)):
+        target = float(rates[m])
+        lo, hi = math.log(target / w.max()) - 1e-9, math.log(target / w.min()) + 1e-9
+        if censor_surv is None and np.isinf(b):          # open piece: deaths / exposure = r sum(A) / sum(A / w)
+            out[m] = math.log(target * np.sum(A / w) / np.sum(A))
+            continue
+        if censor_surv is None:
+            steps, G = np.array([b - a]), np.ones(1)
+        else:
+            k = max(1, int(math.ceil((b - a) / dt - 1e-9)))
+            edges = np.linspace(a, b, k + 1)
+            steps = np.diff(edges)
+            G = np.asarray(censor_surv(edges[:-1] + steps / 2), float)
+            if G.sum() <= 0:                               # nobody followed here: no censoring weights
+                G = np.ones_like(G)
+        # survival to the start of every step, per type, as a function of r: exp(-r w (t_k - a))
+        offs = np.r_[0.0, np.cumsum(steps)[:-1]]
+
+        def gap(log_r):
+            rw = np.exp(log_r) * w                       # (J,)
+            S0 = np.exp(-np.outer(rw, offs))             # (J, K)
+            d = -np.expm1(-np.outer(rw, steps))          # (J, K)
+            deaths = (A[:, None] * S0 * d * G[None, :]).sum()
+            expo = (A[:, None] * S0 * d / rw[:, None] * G[None, :]).sum()
+            return math.log(deaths) - math.log(expo) - math.log(target)
+
+        r = math.exp(brentq(gap, lo, hi, xtol=1e-12))
+        if np.isfinite(b):
+            A = A * np.exp(-r * w * (b - a))
+        out[m] = math.log(r)
+    return out
+
+
+def calibrate_truth(name: str, data: SurvivalData, log_theta, baseline: Baseline, beta, gamma,
+                    info: dict | None = None) -> Truth:
+    """Truth for simulations like ``data`` (see the module docstring).
+
+    The death rate of a simulated patient is exp(level[s, m]) * exp(beta^T x + gamma^T z), with the levels
+    chosen by ``baseline_levels`` so that at kappa = 0, under the cohort's own censoring, the crude rate of
+    every stratum and piece equals the smoothed crude rate of the real cohort. Patient types: genotypes with
+    the network's own distribution at diagnosis x covariate rows of the cohort in that stratum.
+    """
+    from .metrics import CensoringKM
+
+    G = CensoringKM(data.time, data.event)
+    lt = np.asarray(log_theta, float)
+    n = lt.shape[1]
+    beta = np.asarray(beta, float).reshape(n)
+    gamma = np.asarray(gamma, float).reshape(data.p)
+    rates = smoothed_rates(data, baseline)
+    px = np.clip(np.asarray(state_distribution(lt)), 0.0, None)
+    px = px / px.sum()
+    wx = np.exp(state_bits(n) @ beta)
+    ez = np.exp(data.Z @ gamma)
+    level = np.empty((baseline.n_strata, baseline.n_pieces))
+    for s in range(baseline.n_strata):
+        zs = ez[data.stratum == s] if np.any(data.stratum == s) else ez
+        w = (wx[:, None] * zs[None, :]).ravel()
+        p = (px[:, None] * np.full(len(zs), 1.0 / len(zs))[None, :]).ravel()
+        wb, pb = _bin_types(w[p > 0], p[p > 0])
+        level[s] = baseline_levels(rates[s], baseline.cuts, wb, pb, censor_surv=G, t_end=float(data.time.max()))
+    alpha = float(level[0, 0])
+    params = SurvivalParams(alpha, beta, gamma, level - alpha, 0.0)
+    return Truth(name, lt, params, baseline, data.Z.copy(), data.stratum.copy(), data.time.copy(),
+                 data.event.copy(), tuple(data.event_names or ()), tuple(data.covariate_names or ()),
+                 {**(info or {}), "smoothed_rates": rates.tolist(), "E_exp_beta_x": float(px @ wx)})
+
+
+def simulate_cohort(truth: Truth, N: int, kappa: float, rng: np.random.Generator, *,
+                    frailty_var: float = 0.0) -> SurvivalData:
+    """One simulated cohort of N patients from ``truth`` at speed kappa."""
+    from .simulate import reverse_km_sampler, sample_genotypes, simulate_survival
+
+    X = sample_genotypes(truth.log_theta, N, rng)
+    rows = rng.integers(0, len(truth.stratum_pool), N)
+    Z, st = truth.Z_pool[rows], truth.stratum_pool[rows]
+    C = reverse_km_sampler(truth.censor_time, truth.censor_event)(N, rng)
+    T, D, _ = simulate_survival(X, truth.theta, truth.at_kappa(kappa), truth.baseline, rng, Z=Z, stratum=st,
+                                censor_times=C, frailty_var=frailty_var)
+    T = np.maximum(T, 1e-6)                                  # a censoring draw of exactly 0 is not allowed
+    return SurvivalData(X, T, D, Z, st, truth.event_names, truth.covariate_names)
+
+
+def _params_record(prefix: str, p: SurvivalParams) -> dict:
+    return {f"{prefix}_alpha": p.alpha, f"{prefix}_beta": p.beta.tolist(), f"{prefix}_gamma": p.gamma.tolist(),
+            f"{prefix}_kappa": p.kappa}
+
+
+def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var: float = 0.0,
+                  oracle_theta: bool = False, stage1_penalty: str = "SYM_SPARSE", stage1_lam: float | None = None,
+                  fit_baseline: Baseline | None = None, kappa_max: float = 2.0, kappa_starts=(0.1, 0.5),
+                  profile_grid=None, joint: bool = False, chunk_size: int = 256) -> dict:
+    """Simulate one cohort and fit it; returns a flat record (JSON-serializable).
+
+    fit_baseline : baseline of the fitted model (default: the true cuts and strata). A constant baseline
+                   here is the misspecification scenario of the plan (rising hazard absorbed by kappa).
+    profile_grid : kappa values for the profile likelihood (None: no profile). The free-kappa fit is added to
+                   the grid before the interval is computed.
+    joint        : also fit the joint model, started from the two-stage solution.
+    """
+    from .fit import fit_joint, fit_survival, kappa_lr_test, profile_interval, profile_kappa
+    from .progression import fit_progression
+
+    t_start = _time.perf_counter()
+    rng = np.random.default_rng(seed)
+    data = simulate_cohort(truth, N, kappa, rng, frailty_var=frailty_var)
+    rec = {"truth": truth.name, "N": N, "kappa_true": float(kappa), "seed": int(seed),
+           "frailty_var": float(frailty_var), "oracle_theta": bool(oracle_theta), "deaths": int(data.event.sum()),
+           "beta_true": truth.params.beta.tolist(), "gamma_true": truth.params.gamma.tolist()}
+    timing = {}
+
+    t0 = _time.perf_counter()
+    if oracle_theta:
+        log_theta, lam = truth.log_theta, None
+    else:
+        st1 = fit_progression(data.X, kind="oMHN", penalty=stage1_penalty,
+                              lam=stage1_lam if stage1_lam is not None else 1.0 / N)
+        log_theta, lam = st1.log_theta, st1.lam
+    theta = np.asarray(split_log_theta(log_theta)[0])
+    timing["stage1"] = _time.perf_counter() - t0
+    rec["theta_error_max"] = float(np.abs(theta - truth.theta).max())
+
+    bl = fit_baseline if fit_baseline is not None else truth.baseline
+    if fit_baseline is not None and fit_baseline.n_strata == 1:
+        data = replace(data, stratum=np.zeros(N, dtype=int))
+    eng = SurvivalEngine(data, bl, chunk_size=min(chunk_size, N))
+
+    t0 = _time.perf_counter()
+    null = fit_survival(eng, theta, kappa=0.0)
+    timing["fit_kappa0"] = _time.perf_counter() - t0
+    t0 = _time.perf_counter()
+    free = fit_survival(eng, theta, kappa_max=kappa_max, kappa_starts=kappa_starts, init=null.params)
+    timing["fit_free"] = _time.perf_counter() - t0
+    if free.loglik < null.loglik:                        # kappa = 0 is inside the free model: keep the better
+        free = replace(free, params=null.params, loglik=null.loglik, objective=null.objective)
+    ll_free = free.loglik
+    test = kappa_lr_test(ll_free, null.loglik)
+    rec.update(_params_record("ts", free.params))
+    rec.update(_params_record("ph", null.params))
+    rec.update({"ll_kappa0": null.loglik, "ll_free": ll_free, "lr": test["lr"], "p_kappa": test["p_value"],
+                "kappa_at_bound": bool(free.params.kappa <= 1e-6), "converged_kappa0": null.converged,
+                "converged_free": free.converged, "free_starts": free.starts})
+
+    if profile_grid is not None:
+        t0 = _time.perf_counter()
+        prof = profile_kappa(eng, theta, grid=profile_grid, init=null.params)
+        prof = pd.concat([prof, pd.DataFrame([{"kappa": free.params.kappa, "loglik": ll_free,
+                                               "objective": free.objective, "converged": free.converged}])])
+        prof = prof.sort_values("kappa").drop_duplicates("kappa").reset_index(drop=True)
+        lo, hi = profile_interval(prof)
+        timing["profile"] = _time.perf_counter() - t0
+        rec.update({"kappa_lo": lo, "kappa_hi": hi, "kappa_covered": bool(lo <= kappa <= hi),
+                    "interval_open_upper": bool(hi >= prof["kappa"].max() - 1e-12),
+                    "profile": prof[["kappa", "loglik"]].to_dict(orient="list")})
+
+    if joint and not oracle_theta:
+        t0 = _time.perf_counter()
+        jt = fit_joint(eng, log_theta, state_counts(data.X), lam=lam, penalty=stage1_penalty, surv_init=free.params,
+                       kappa_max=kappa_max, kappa_starts=(free.params.kappa,))
+        timing["fit_joint"] = _time.perf_counter() - t0
+        th_j = np.asarray(split_log_theta(jt.log_theta)[0])
+        rec.update(_params_record("jt", jt.params))
+        rec.update({"ll_joint": jt.loglik, "converged_joint": jt.converged,
+                    "network_shift_max": float(np.abs(th_j - theta).max()),
+                    "network_shift_fro": float(np.linalg.norm(th_j - theta))})
+
+    timing["total"] = _time.perf_counter() - t_start
+    rec["timing"] = timing
+    return rec
+
+
+# --------------------------------------------------------------------------------------------------
+# summaries
+# --------------------------------------------------------------------------------------------------
+def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
+    """One row per (truth, N, kappa_true, frailty_var, oracle_theta): rejection rate of kappa = 0 (type-I
+    error at kappa = 0, power otherwise) with its Monte-Carlo SE, share of fits at the bound kappa = 0,
+    kappa estimates, beta bias / RMSE (averaged over events), interval coverage and the joint network shift."""
+    if not records:
+        return pd.DataFrame()
+    df = pd.DataFrame(records)
+    keys = ["truth", "N", "kappa_true", "frailty_var", "oracle_theta"]
+    rows = []
+    for k, g in df.groupby(keys, sort=True):
+        R = len(g)
+        rej = float((g["p_kappa"] < level).mean())
+        bt = np.vstack(g["beta_true"].to_numpy())
+        be = np.vstack(g["ts_beta"].to_numpy())
+        err = be - bt
+        row = dict(zip(keys, k))
+        row.update({
+            "reps": R, "deaths_mean": float(g["deaths"].mean()),
+            "reject_rate": rej, "reject_mcse": math.sqrt(max(rej * (1 - rej), 1e-12) / R),
+            "kappa_at_bound": float(g["kappa_at_bound"].mean()),
+            "kappa_hat_mean": float(g["ts_kappa"].mean()), "kappa_hat_median": float(g["ts_kappa"].median()),
+            "beta_bias_mean": float(err.mean()), "beta_rmse_mean": float(np.sqrt((err ** 2).mean(axis=0)).mean()),
+            "beta_bias_max_abs": float(np.abs(err.mean(axis=0)).max()),
+            "converged_free": float(g["converged_free"].mean()),
+            "minutes_mean": float(g["timing"].map(lambda t: t["total"]).mean() / 60.0),
+        })
+        if "kappa_covered" in g and g["kappa_covered"].notna().any():
+            gc = g[g["kappa_covered"].notna()]
+            cov = float(gc["kappa_covered"].astype(bool).mean())
+            row.update({"coverage": cov, "coverage_mcse": math.sqrt(max(cov * (1 - cov), 1e-12) / len(gc)),
+                        "interval_open_upper": float(gc["interval_open_upper"].astype(bool).mean())})
+        if "network_shift_max" in g and g["network_shift_max"].notna().any():
+            gj = g[g["network_shift_max"].notna()]
+            row.update({"joint_reps": len(gj), "network_shift_max_median": float(gj["network_shift_max"].median()),
+                        "jt_kappa_mean": float(gj["jt_kappa"].mean()),
+                        "ll_joint_minus_ts_mean": float((gj["ll_joint"] - gj["ll_free"]).mean())})
+        rows.append(row)
+    return pd.DataFrame(rows)

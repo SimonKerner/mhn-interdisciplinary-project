@@ -1,0 +1,114 @@
+# WP3 simulation study (experiment design; gate G3: estimator behaviour known before real-data results).
+#
+# STATUS: PROPOSED. Run with scripts/wp3_simulation.py (calibrate -> run <study> -> summary).
+#
+# A truth is calibrated to a real cohort WITHOUT reading any survival-model result: the stage-1 oMHN of the
+# cohort's genotypes, crude death rates per stratum and piece (Phase 0), resampled covariate/stratum rows and
+# the reverse Kaplan-Meier of censoring. beta and gamma below are plausible effect sizes of the order
+# reported in the literature (log hazard ratios), NOT estimates from these cohorts. Events not listed have
+# beta = 0. Replicates fit stage 1 with lambda = 1/N (the real analysis chooses lambda by inner CV).
+
+[truth.tcga_luad]
+cohort = "tcga_luad"                  # section of configs/cohorts.toml; events by its frequency rule
+stage1_penalty = "SYM_SPARSE"
+gamma = [0.2, 0.1]                    # age per 10 years, male
+
+[truth.tcga_luad.beta]                # log hazard ratios of the events (others 0)
+TP53_mut = 0.25
+KEAP1_mut = 0.35
+STK11_mut = 0.35
+CDKN2A_del = 0.25
+KRAS_mut = 0.1
+EGFR_mut = -0.2
+SMARCA4_mut = 0.4
+
+[truth.metabric_er_pos]
+cohort = "metabric_er_pos"
+stage1_penalty = "SYM_SPARSE"
+gamma = [0.5]                         # age per 10 years (overall survival: other-cause deaths)
+
+[truth.metabric_er_pos.beta]
+TP53_mut = 0.4
+ERBB2_amp = 0.35
+CCND1_amp = 0.2
+FGFR1_amp = 0.2
+MYC_amp = 0.15
+ZNF703_amp = 0.15
+GATA3_mut = -0.15
+MAP3K1_mut = -0.2
+PIK3CA_mut = -0.1
+
+# ------------------------------------------------------------------------------------------------------
+# Studies. Every combination of N and kappa is one scenario with `reps` replicates. Options:
+#   kappa_starts   starting values of the free-kappa fit (default [0.1, 0.5]); kappa_max (default 2)
+#   profile_grid   kappa grid of the profile likelihood (interval coverage); the free fit is added to it
+#   joint          also fit the joint model (network shift, RQ2 / check C2)
+#   frailty_var    gamma frailty in the simulation (misspecification)
+#   fit_cuts       baseline cuts of the FITTED model (e.g. [0.0] = constant in time: misspecification)
+#   oracle_theta   use the true network instead of a stage-1 fit
+# Cost per replicate on 1 core (10 events, measured 9 Dec on an Apple-silicon Mac): about 1.5-2.5 min at
+# N = 391-500 without profile, roughly linear in N; a profile adds ~0.5 min per grid point.
+# ------------------------------------------------------------------------------------------------------
+
+[study.pilot]                         # smoke run of the whole pipeline (minutes)
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0, 0.5]
+reps = 4
+profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
+joint = true
+
+[study.null]                          # D1: kappa = 0. Type-I error of the LR test, mass of kappa-hat at 0
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0]
+reps = 200
+
+[study.power]                         # RQ3: power curve of the LR test, 500-2,000 patients
+truth = "tcga_luad"
+N = [500, 1000, 2000]
+kappa = [0.0, 0.1, 0.25, 0.5, 1.0]
+reps = 100
+kappa_starts = [0.1]
+
+[study.coverage]                      # profile-likelihood interval of kappa; bias of beta (two-stage)
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0, 0.25, 0.5, 1.0]
+reps = 100
+profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]
+
+[study.joint]                         # RQ2 / C2: joint vs two-stage, network shift under a correct model
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0, 0.25, 0.5]
+reps = 50
+joint = true
+
+[study.frailty]                       # misspecification: unobserved heterogeneity at kappa = 0
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0]
+reps = 100
+frailty_var = 0.5
+
+[study.constant_baseline]             # misspecification: constant-in-time baseline fitted to a rising hazard
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0]
+reps = 50
+fit_cuts = [0.0]
+
+[study.oracle]                        # what stage-1 estimation costs: true network vs fitted network
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0, 0.5]
+reps = 100
+oracle_theta = true
+
+[study.metabric]                      # METABRIC ER+ at its real size
+truth = "metabric_er_pos"
+N = [1444]
+kappa = [0.0, 0.1, 0.25, 0.5]
+reps = 100
+kappa_starts = [0.1]

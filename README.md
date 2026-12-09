@@ -32,6 +32,8 @@ its progression rows `log_theta[:-1]` drive the dynamics after diagnosis.
 | Survival likelihood: uniformization with adaptive terms per step, strata, piecewise baseline, covariates, κ ≥ 0; exact gradients (JAX) for α, β, γ, log b, κ and all of θ | `smhn.survival` |
 | Two-stage and joint fits, bounded κ with several starts, κ profile likelihood and boundary LR test | `smhn.fit` |
 | Exact cohort simulation (Gillespie), reverse-KM censoring, frailty | `smhn.simulate` |
+| Simulation study: truths calibrated to the cohorts, replicates, summaries (WP3) | `smhn.study` |
+| Phase-0 data checks: hazard over time, reverse Cox, events by group (WP1) | `smhn.phase0` |
 | Cox / KM baselines; Uno's C, IPCW Brier, IBS | `smhn.baselines`, `smhn.metrics` |
 | cBioPortal download with manifest, TCGA-LUAD / METABRIC cohorts, event matrices, folds | `smhn.data`, `smhn.folds`, `configs/cohorts.toml` |
 
@@ -77,6 +79,16 @@ python scripts/phase0_checks.py           # checks B1-B4 and the hazard over tim
 ```
 
 Data are never committed. Every download records URLs, SHA-256 checksums and the UTC time.
+
+## Simulation study (WP3, gate G3)
+
+```bash
+python scripts/wp3_simulation.py calibrate               # truths calibrated to the cohorts -> results/wp3/
+python scripts/wp3_simulation.py run pilot --workers 8   # one study of configs/simulation.toml (resumable)
+python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
+```
+
+Replicates run one per core with a single JAX thread each; an interrupted run continues where it stopped.
 
 ## Tests (gate G2)
 
