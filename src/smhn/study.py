@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import chi2
 
 from .crosssection import split_log_theta, state_counts, state_distribution
 from .generator import state_bits
@@ -249,15 +250,20 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
                   oracle_theta: bool = False, stage1_penalty: str = "SYM_SPARSE", stage1_lam: float | None = None,
                   fit_baseline: Baseline | None = None, kappa_max: float = 2.0, kappa_starts=(0.1, 0.5),
                   profile_grid=None, joint: bool = False, joint_maxiter: int = 3000, chunk_size: int = 64,
-                  log=None) -> dict:
+                  fit_tol=(1e-4, 1e-8), log=None) -> dict:
     """Simulate one cohort and fit it; returns a flat record (JSON-serializable).
 
     fit_baseline : baseline of the fitted model (default: the true cuts and strata). A constant baseline
                    here is the misspecification scenario of the plan (rising hazard absorbed by kappa).
     profile_grid : kappa values for the profile likelihood (None: no profile). The free-kappa fit is added to
-                   the grid before the interval is computed.
+                   the grid before the interval is computed. Only needed for the interval's limits and width:
+                   whether it covers the true kappa is decided by one fit at the true kappa (test inversion,
+                   ``kappa_covered``), which is exact and done in every replicate.
     joint        : also fit the joint model, started from the two-stage solution (at most ``joint_maxiter``
                    L-BFGS-B iterations; ``converged_joint`` and ``joint_n_eval`` say whether that was enough).
+    fit_tol      : (gtol, ftol) of the two-stage fits. Looser than the library default (1e-5, 1e-10): on two
+                   pilot replicates kappa-hat agreed to 1e-4 and the LR statistic to 4 decimals, with 20 %
+                   fewer evaluations. The joint fit keeps its defaults.
     log          : optional callable(str), called at the start and end of every step (progress of long runs).
     """
     from .fit import fit_joint, fit_survival, kappa_lr_test, profile_interval, profile_kappa
@@ -294,11 +300,12 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
 
     note("fit kappa = 0")
     t0 = _time.perf_counter()
-    null = fit_survival(eng, theta, kappa=0.0)
+    tol = {"gtol": fit_tol[0], "ftol": fit_tol[1]}
+    null = fit_survival(eng, theta, kappa=0.0, **tol)
     timing["fit_kappa0"] = _time.perf_counter() - t0
     note(f"fit free kappa ({len(kappa_starts)} starts)")
     t0 = _time.perf_counter()
-    free = fit_survival(eng, theta, kappa_max=kappa_max, kappa_starts=kappa_starts, init=null.params)
+    free = fit_survival(eng, theta, kappa_max=kappa_max, kappa_starts=kappa_starts, init=null.params, **tol)
     timing["fit_free"] = _time.perf_counter() - t0
     n_eval = {"kappa0": sum(st["n_eval"] for st in null.starts), "free": sum(st["n_eval"] for st in free.starts)}
     if free.loglik < null.loglik:                        # kappa = 0 is inside the free model: keep the better
@@ -311,16 +318,34 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
                 "kappa_at_bound": bool(free.params.kappa <= 1e-6), "converged_kappa0": null.converged,
                 "converged_free": free.converged, "free_starts": free.starts})
 
+    # coverage of the profile-likelihood interval by test inversion: the true kappa is inside the 95 % interval
+    # {kappa : 2 (ll_free - l_p(kappa)) <= chi2_1(0.95)} iff the profile at the true kappa is above the cut. One
+    # fit at the true kappa instead of a grid. The method's own maximum (ll_free) is the reference; a better
+    # fit at the truth only flags an optimizer miss (it is not fed back: real data have no true kappa).
+    if kappa > 0:
+        note("fit at the true kappa (coverage)")
+        t0 = _time.perf_counter()
+        at_truth = fit_survival(eng, theta, kappa=kappa, init=free.params, **tol)
+        timing["fit_truth"] = _time.perf_counter() - t0
+        n_eval["truth"] = sum(st["n_eval"] for st in at_truth.starts)
+        ll_truth = at_truth.loglik
+    else:
+        ll_truth = null.loglik
+    lr_truth = 2.0 * (ll_free - ll_truth)
+    rec.update({"ll_at_truth": ll_truth, "lr_at_truth": lr_truth,
+                "kappa_covered": bool(lr_truth <= chi2.ppf(0.95, 1)),
+                "truth_fit_better": bool(ll_truth > ll_free + 1e-6)})
+
     if profile_grid is not None:
         note(f"profile ({len(profile_grid)} points)")
         t0 = _time.perf_counter()
-        prof = profile_kappa(eng, theta, grid=profile_grid, init=null.params)
+        prof = profile_kappa(eng, theta, grid=profile_grid, init=null.params, **tol)
         prof = pd.concat([prof, pd.DataFrame([{"kappa": free.params.kappa, "loglik": ll_free,
                                                "objective": free.objective, "converged": free.converged}])])
         prof = prof.sort_values("kappa").drop_duplicates("kappa").reset_index(drop=True)
         lo, hi = profile_interval(prof)
         timing["profile"] = _time.perf_counter() - t0
-        rec.update({"kappa_lo": lo, "kappa_hi": hi, "kappa_covered": bool(lo <= kappa <= hi),
+        rec.update({"kappa_lo": lo, "kappa_hi": hi, "kappa_covered_grid": bool(lo <= kappa <= hi),
                     "interval_open_upper": bool(hi >= prof["kappa"].max() - 1e-12),
                     "profile": prof[["kappa", "loglik"]].to_dict(orient="list")})
 
@@ -351,7 +376,11 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
 def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
     """One row per (truth, N, kappa_true, frailty_var, oracle_theta): rejection rate of kappa = 0 (type-I
     error at kappa = 0, power otherwise) with its Monte-Carlo SE, share of fits at the bound kappa = 0,
-    kappa estimates, beta bias / RMSE (averaged over events), interval coverage and the joint network shift."""
+    kappa estimates, beta bias / RMSE (averaged over events), coverage of the 95 % profile interval (test
+    inversion; from the grid where a profile was run), optimizer misses and the joint network shift.
+
+    Records of different studies with the same (truth, N, kappa, frailty) share their simulated cohorts
+    (common random numbers), so compare methods on matched replicates, not by these marginal rows alone."""
     if not records:
         return pd.DataFrame()
     df = pd.DataFrame(records)
@@ -369,6 +398,7 @@ def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
             "reject_rate": rej, "reject_mcse": math.sqrt(max(rej * (1 - rej), 1e-12) / R),
             "kappa_at_bound": float(g["kappa_at_bound"].mean()),
             "kappa_hat_mean": float(g["ts_kappa"].mean()), "kappa_hat_median": float(g["ts_kappa"].median()),
+            "kappa_hat_mean_mcse": float(g["ts_kappa"].std(ddof=1) / math.sqrt(R)) if R > 1 else float("nan"),
             "beta_bias_mean": float(err.mean()), "beta_rmse_mean": float(np.sqrt((err ** 2).mean(axis=0)).mean()),
             "beta_bias_max_abs": float(np.abs(err.mean(axis=0)).max()),
             "converged_free": float(g["converged_free"].mean()),
@@ -377,8 +407,13 @@ def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
         if "kappa_covered" in g and g["kappa_covered"].notna().any():
             gc = g[g["kappa_covered"].notna()]
             cov = float(gc["kappa_covered"].astype(bool).mean())
-            row.update({"coverage": cov, "coverage_mcse": math.sqrt(max(cov * (1 - cov), 1e-12) / len(gc)),
-                        "interval_open_upper": float(gc["interval_open_upper"].astype(bool).mean())})
+            row.update({"coverage": cov, "coverage_mcse": math.sqrt(max(cov * (1 - cov), 1e-12) / len(gc))})
+        if "truth_fit_better" in g and g["truth_fit_better"].notna().any():
+            row["optimizer_miss"] = float(g["truth_fit_better"].dropna().astype(bool).mean())
+        if "kappa_hi" in g and g["kappa_hi"].notna().any():
+            gp = g[g["kappa_hi"].notna()]
+            row.update({"profile_reps": len(gp), "kappa_hi_median": float(gp["kappa_hi"].median()),
+                        "interval_open_upper": float(gp["interval_open_upper"].astype(bool).mean())})
         if "network_shift_max" in g and g["network_shift_max"].notna().any():
             gj = g[g["network_shift_max"].notna()]
             row.update({"joint_reps": len(gj), "network_shift_max_median": float(gj["network_shift_max"].median()),

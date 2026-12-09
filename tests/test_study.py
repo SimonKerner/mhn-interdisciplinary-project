@@ -81,14 +81,22 @@ def test_replicate_end_to_end_and_summary():
                           joint=(rep == 1), kappa_starts=(0.1,))
         assert r["converged_kappa0"] and r["ll_free"] >= r["ll_kappa0"] - 1e-9
         assert 0.0 <= r["p_kappa"] <= 1.0 and r["kappa_lo"] <= r["ts_kappa"] + 1e-9 <= r["kappa_hi"] + 1e-6
+        # coverage by test inversion: the fit at the true kappa is the profile point there (kappa = 0: the null
+        # fit), and it decides coverage like the grid interval does
+        prof = dict(zip(r["profile"]["kappa"], r["profile"]["loglik"]))
+        assert abs(r["ll_at_truth"] - prof[kappa]) < 1e-3
+        assert r["kappa_covered"] == (r["lr_at_truth"] <= 3.8415) == r["kappa_covered_grid"]
+        assert not r["truth_fit_better"]
         recs.append(r)
+    assert recs[0]["ll_at_truth"] == recs[0]["ll_kappa0"] and "fit_truth" in recs[1]["timing"]
     assert "network_shift_max" in recs[1] and "network_shift_max" not in recs[0]
     # constant baseline in the fit (misspecification scenario), oracle network
     r = run_replicate(truth, 300, 0.0, seed=3, oracle_theta=True, fit_baseline=Baseline((0.0,), 2), kappa_starts=(0.1,))
     assert r["theta_error_max"] == 0.0
     tab = summarize(recs + [r])
     assert len(tab) == 3 and set(tab.reps) == {1}
-    assert {"reject_rate", "coverage", "beta_rmse_mean"} <= set(tab.columns)
+    assert {"reject_rate", "coverage", "beta_rmse_mean", "optimizer_miss", "kappa_hi_median"} <= set(tab.columns)
+    assert tab.coverage.notna().all()                     # also where no profile was run (oracle replicate)
 
 
 def test_truth_roundtrip_keeps_shared_baseline_shape(tmp_path):

@@ -88,7 +88,10 @@ python scripts/wp3_simulation.py run pilot --workers 8   # one study of configs/
 python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
 ```
 
-Replicates run one per core with a single JAX thread each; an interrupted run continues where it stopped.
+Run one study at a time with 6-8 workers (each uses about 3 cores); an interrupted run continues where it
+stopped. The main studies (null, coverage, power, power_large, oracle, constant_baseline, frailty, metabric)
+take about 20-25 h on an M1 Pro; replicate numbers and the pairing of studies by shared seeds are explained
+in `configs/simulation.toml`.
 
 ## Tests (gate G2)
 

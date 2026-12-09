@@ -44,6 +44,7 @@ PIK3CA_mut = -0.1
 #   profile_grid   kappa grid of the profile likelihood (interval coverage); the free fit is added to it
 #   joint          also fit the joint model (network shift, RQ2 / check C2); joint_maxiter caps its
 #                  L-BFGS-B iterations (default 3000; it converged in 80-100 evaluations in the pilot)
+#   joint_reps, profile_reps   joint fit / profile only on the first R replicates of each scenario
 #   frailty_var    gamma frailty in the simulation (misspecification)
 #   fit_cuts       baseline cuts of the FITTED model (e.g. [0.0] = constant in time: misspecification)
 #   oracle_theta   use the true network instead of a stage-1 fit
@@ -84,57 +85,76 @@ reps = 2
 kappa_starts = [0.1]
 oracle_theta = true
 
-[study.null]                          # D1: kappa = 0. Type-I error of the LR test, mass of kappa-hat at 0
-truth = "tcga_luad"
+# ------------------------------------------------------------------------------------------------------
+# Main studies, sized for one M1 Pro (about 20-25 h in total with 8 workers; run one study at a time, in this
+# order). Replicate numbers follow the Monte-Carlo SE each study needs (Morris, White & Crowther 2019):
+#   type-I error at 5 %:  SE = sqrt(0.05 x 0.95 / R) = 1.5 points at R = 200, 2.2 at R = 100
+#   coverage at 95 %:     SE = 2.2 points at R = 100 (by test inversion: one extra fit per replicate)
+#   power:                SE at most 9 points per design point at R = 30; the curve is read from a logistic
+#                         regression of rejection on log N and kappa over all design points (N = 391 from
+#                         null / coverage, 500-2,000 from power / power_large), not point by point
+#   paired comparisons:   seeds depend only on (truth, N, kappa, frailty, replicate), so the oracle,
+#                         constant-baseline and joint fits use the same cohorts as null / coverage; the SE of
+#                         a paired difference is far below that of either margin, 50 pairs suffice
+# kappa stays within the plan's grid (<= 0.5): at kappa = 0.5 the LUAD network already adds about 2.2 events
+# per patient-year after diagnosis (implementation notes, finding 8).
+# ------------------------------------------------------------------------------------------------------
+
+[study.null]                          # D1: kappa = 0. Type-I error of the LR test, mass of kappa-hat at 0;
+truth = "tcga_luad"                   # joint vs two-stage at kappa = 0 on the first 50 replicates (C2)
 N = [391]
 kappa = [0.0]
 reps = 200
+joint = true
+joint_reps = 50
 
-[study.power]                         # RQ3: power curve of the LR test, 500-2,000 patients
-truth = "tcga_luad"
-N = [500, 1000, 2000]
-kappa = [0.0, 0.1, 0.25, 0.5, 1.0]
+[study.coverage]                      # coverage of the 95 % profile interval of kappa, bias of beta, power at
+truth = "tcga_luad"                   # the real size; joint fit on 50, full profile (interval width) on 20
+N = [391]
+kappa = [0.25, 0.5]
 reps = 100
+joint = true
+joint_reps = 50
+profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
+profile_reps = 20
+
+[study.power]                         # RQ3: power curve, 500 patients (two starts, as at N = 391)
+truth = "tcga_luad"
+N = [500]
+kappa = [0.0, 0.1, 0.25, 0.5]
+reps = 30
+
+[study.power_large]                   # RQ3: power curve, 1,000-2,000 patients (one start suffices there)
+truth = "tcga_luad"
+N = [1000, 2000]
+kappa = [0.0, 0.1, 0.25, 0.5]
+reps = 30
 kappa_starts = [0.1]
 
-[study.coverage]                      # profile-likelihood interval of kappa; bias of beta (two-stage)
+[study.oracle]                        # what stage-1 estimation costs: true network, paired with null/coverage
 truth = "tcga_luad"
 N = [391]
-kappa = [0.0, 0.25, 0.5, 1.0]
-reps = 100
-profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0]
-
-[study.joint]                         # RQ2 / C2: joint vs two-stage, network shift under a correct model
-truth = "tcga_luad"
-N = [391]
-kappa = [0.0, 0.25, 0.5]
+kappa = [0.0, 0.5]
 reps = 50
-joint = true
+oracle_theta = true
 
-[study.frailty]                       # misspecification: unobserved heterogeneity at kappa = 0
+[study.constant_baseline]             # misspecification: constant-in-time baseline fitted to a rising hazard
+truth = "tcga_luad"                   # (paired with null)
+N = [391]
+kappa = [0.0]
+reps = 50
+fit_cuts = [0.0]
+
+[study.frailty]                       # misspecification: unobserved heterogeneity at kappa = 0 (type-I error)
 truth = "tcga_luad"
 N = [391]
 kappa = [0.0]
 reps = 100
 frailty_var = 0.5
 
-[study.constant_baseline]             # misspecification: constant-in-time baseline fitted to a rising hazard
-truth = "tcga_luad"
-N = [391]
-kappa = [0.0]
-reps = 50
-fit_cuts = [0.0]
-
-[study.oracle]                        # what stage-1 estimation costs: true network vs fitted network
-truth = "tcga_luad"
-N = [391]
-kappa = [0.0, 0.5]
-reps = 100
-oracle_theta = true
-
-[study.metabric]                      # METABRIC ER+ at its real size
+[study.metabric]                      # METABRIC ER+ at its real size (secondary; longest per replicate)
 truth = "metabric_er_pos"
 N = [1444]
-kappa = [0.0, 0.1, 0.25, 0.5]
-reps = 100
+kappa = [0.0, 0.25]
+reps = 50
 kappa_starts = [0.1]

@@ -8,8 +8,10 @@ Studies and truths are defined in configs/simulation.toml. ``run`` is resumable:
 .jsonl file are skipped, so an interrupted run continues where it stopped. The workers ask XLA for one
 thread, but in jax 0.7.1 XLA still splits large loops over a pool of all cores, so a worker uses about 3
 cores; on a 10-core Mac the throughput is flat from 6 to 8 workers (implementation notes, finding 8). Run
-one study at a time. Seeds are derived from the scenario and the replicate number, so results do not depend
-on the number of workers or the order of completion.
+one study at a time. Seeds are derived from the data-generating settings (truth, N, kappa, frailty) and the
+replicate number only, so results do not depend on the number of workers or the order of completion, and
+studies that differ only in the fitted method (oracle network, constant baseline, joint fit) fit the same
+cohorts: common random numbers, so method comparisons are paired and need fewer replicates.
 """
 from __future__ import annotations
 
@@ -40,10 +42,13 @@ def scenario_list(name: str, st: dict) -> list[dict]:
                   "frailty_var": float(st.get("frailty_var", 0.0)), "oracle_theta": bool(st.get("oracle_theta", False)),
                   "profile_grid": st.get("profile_grid"), "joint": bool(st.get("joint", False)),
                   "joint_maxiter": int(st.get("joint_maxiter", 3000)),
+                  "joint_reps": st.get("joint_reps"), "profile_reps": st.get("profile_reps"),
                   "fit_cuts": st.get("fit_cuts"), "kappa_starts": st.get("kappa_starts", [0.1, 0.5]),
                   "kappa_max": float(st.get("kappa_max", 2.0))}
             sc["key"] = (f"{name}|{sc['truth']}|N={N}|kappa={kappa:g}|frailty={sc['frailty_var']:g}"
                          f"|oracle={int(sc['oracle_theta'])}")
+            # the seed depends on how the data are generated, not on how they are fitted
+            sc["data_key"] = f"{sc['truth']}|N={N}|kappa={kappa:g}|frailty={sc['frailty_var']:g}"
             out.append(sc)
     return out
 
@@ -72,12 +77,16 @@ def _work(args):
     fit_bl = None
     if sc["fit_cuts"] is not None:
         fit_bl = Baseline(tuple(sc["fit_cuts"]), truth.baseline.n_strata)
-    rec = run_replicate(truth, sc["N"], sc["kappa"], replicate_seed(sc["key"], rep), frailty_var=sc["frailty_var"],
+    # joint fit and profile on the first joint_reps / profile_reps replicates only (a random subset: the
+    # replicate number does not depend on the data)
+    joint = sc["joint"] and (sc["joint_reps"] is None or rep < sc["joint_reps"])
+    grid = sc["profile_grid"] if sc["profile_reps"] is None or rep < sc["profile_reps"] else None
+    rec = run_replicate(truth, sc["N"], sc["kappa"], replicate_seed(sc["data_key"], rep), frailty_var=sc["frailty_var"],
                         oracle_theta=sc["oracle_theta"], stage1_penalty=stage1_penalty, fit_baseline=fit_bl,
                         kappa_max=sc["kappa_max"], kappa_starts=tuple(sc["kappa_starts"]),
-                        profile_grid=sc["profile_grid"], joint=sc["joint"], joint_maxiter=sc["joint_maxiter"],
+                        profile_grid=grid, joint=joint, joint_maxiter=sc["joint_maxiter"],
                         log=_progress_logger(str(OUT / f"{sc['study']}.log"), f"rep {rep}"))
-    rec.update({"study": sc["study"], "scenario": sc["key"], "rep": rep})
+    rec.update({"study": sc["study"], "scenario": sc["key"], "data_key": sc["data_key"], "rep": rep})
     return rec
 
 

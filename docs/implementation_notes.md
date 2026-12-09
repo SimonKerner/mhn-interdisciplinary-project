@@ -144,6 +144,18 @@ implementing it.
      per replicate, because kappa-hat wanders to 1.3-2, where more terms and 2-5x more evaluations are
      needed. N = 2000 with one start and no profile: 6-8 min. Joint fit at N = 391: 6-9 min per replicate
      (converged in 80-100 evaluations).
+   - *Design sized for one machine (9 Dec).* Five reductions that keep every measure valid, from about
+     60-80 h to about 20-25 h: (1) coverage by test inversion: the 95 % profile interval contains the true
+     kappa iff 2 (ll_free - l_p(kappa_true)) <= 3.84, so one fit at the true kappa replaces the 7-9-point
+     grid (kept on 20 replicates per scenario for the interval's width); (2) common random numbers: seeds
+     depend only on (truth, N, kappa, frailty, replicate), so the oracle, constant-baseline and joint fits
+     use the cohorts of null / coverage and their comparisons are paired; the joint study is folded into
+     null and coverage (first 50 replicates); (3) replicate numbers from the Monte-Carlo SE each measure
+     needs (type-I error 200, coverage and frailty 100, paired comparisons 50, power 30 per point, read off
+     a logistic curve over N); (4) kappa within the plan's grid (<= 0.5); two starts at N <= 500, where the
+     second start found the global maximum in 1 of 6 pilot replicates, one start at N >= 1000; (5)
+     optimizer tolerances gtol 1e-4, ftol 1e-8 in the replicates (library default 1e-5, 1e-10): on two
+     pilot replicates kappa-hat agreed to 1e-4 and LR to 4 decimals, with 20 % fewer evaluations.
    - *Two wrong leads on speed (9 Dec).* The first pilot took 5.5-5.9 s per evaluation. Recompilation for
      new per-step term counts was not the cause (11 compiles, 6 s of a 70 s fit on an idle machine); a
      kernel with one term count for all steps and a scan over the steps compiled less but ran 2x slower and
@@ -186,8 +198,9 @@ implementing it.
 3. ~~Port Phase-0 checks B1-B4 into `scripts/`.~~ Done 9 Dec (finding 7).
 4. WP3 simulation study: driver, pilot and consistency check done 9 Dec (finding 8); run the studies of
    `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
-   behaviour at kappa = 0, both estimators) and write up for gate G3. At the configured replicate numbers
-   this is about 60-80 h on the M1 Pro; first null (type-I error) and the power curve at reduced replicates.
+   behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
+   20-25 h, finding 8); started 9 Dec in the order null, coverage, power, power_large, oracle,
+   constant_baseline, frailty, metabric.
 5. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
    collection type), then the CV driver over the model ladder with paired bootstrap CIs.
 6. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).
