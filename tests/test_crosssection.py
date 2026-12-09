@@ -71,7 +71,13 @@ def test_stage1_wrapper_is_at_the_optimum_of_the_jax_objective():
     fit = fit_progression(X, kind="oMHN", lam=0.01, penalty="L1")
     assert fit.log_theta.shape == (5, 4)
     assert not np.allclose(raw.log_theta, np.round(raw.log_theta, 2))   # not rounded to 2 decimals
-    assert np.abs(np.asarray(grad(jnp.asarray(fit.log_theta)))).max() < 1e-8
+    # mhn stops with gradients ~1e-4 (4e-5 here). The polish runs until f no longer decreases in double
+    # precision; with entries inside the smoothed-L1 kink (|theta| ~ 2e-4 < sqrt(eps)) that floor is a gradient
+    # of ~1e-8, and where exactly it lands depends on the CPU's rounding (7e-9 on macOS arm64, 1.2e-8 on the
+    # CI runner). Test well above the floor and far below mhn's stopping point.
+    g_raw = np.abs(np.asarray(grad(jnp.asarray(raw.log_theta)))).max()
+    g_fit = np.abs(np.asarray(grad(jnp.asarray(fit.log_theta)))).max()
+    assert g_fit < 1e-7 and g_fit < g_raw / 100
     obj = lambda t: float(mhn_objective(jnp.asarray(t), state_counts(X), 0.01, "L1"))
     assert obj(fit.log_theta) <= obj(raw.log_theta)
     # same distribution of genotypes (the networks may differ along the ridge below)
