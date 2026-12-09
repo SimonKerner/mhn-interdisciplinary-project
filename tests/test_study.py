@@ -89,6 +89,8 @@ def test_replicate_end_to_end_and_summary():
         assert not r["truth_fit_better"]
         recs.append(r)
     assert recs[0]["ll_at_truth"] == recs[0]["ll_kappa0"] and "fit_truth" in recs[1]["timing"]
+    # the fit at the true kappa keeps the better of its two starts (free fit, kappa = 0 fit)
+    assert len(recs[1]["ll_at_truth_starts"]) == 2 and recs[1]["ll_at_truth"] == max(recs[1]["ll_at_truth_starts"])
     assert "network_shift_max" in recs[1] and "network_shift_max" not in recs[0]
     # constant baseline in the fit (misspecification scenario), oracle network
     r = run_replicate(truth, 300, 0.0, seed=3, oracle_theta=True, fit_baseline=Baseline((0.0,), 2), kappa_starts=(0.1,))

@@ -57,16 +57,36 @@ def fit_progression(X, *, kind: str = "oMHN", lam: float | None = None, penalty:
     opt.load_data_matrix(X)
     opt.set_penalty(opt.Penalty[penalty])
     if lam is None and lambda_vector is not None:
-        np.random.seed(seed)
-        lam = float(opt.lambda_from_cv(lambda_vector=np.asarray(lambda_vector, dtype=float), nfolds=nfolds))
+        def cv():
+            np.random.seed(seed)                              # the same folds on every attempt
+            return opt.lambda_from_cv(lambda_vector=np.asarray(lambda_vector, dtype=float), nfolds=nfolds)
+        lam = float(_retry_mhn(cv))
     elif lam is None:
         lam = 1.0 / X.shape[0]
-    model = opt.train(lam=lam, maxit=maxit, reltol=reltol, round_result=False)
+    model = _retry_mhn(lambda: opt.train(lam=lam, maxit=maxit, reltol=reltol, round_result=False))
     lt = np.asarray(model.log_theta, dtype=float)
     if polish:
         lt = polish_progression(lt, X, lam, penalty)
     return ProgressionFit(lt, kind, float(lam), penalty, X.shape[0],
                           tuple(event_names) if event_names is not None else None)
+
+
+def _retry_mhn(call, attempts: int = 3):
+    """Run an ``mhn`` training call, retrying on its ZeroDivisionError.
+
+    ``mhn`` 1.2.3's compiled likelihood depends on leftover heap contents: fits of the same data differ in
+    the 6th digit between processes, and now and then a line-search iterate gives a sample probability of
+    exactly 0, which ``restricted_gradient_and_score`` divides by (1 of 40 stage-1 fits at N = 2000 in a
+    long-running worker; 4 of 5 METABRIC calibrations after the LUAD one; reproduced by filling freed heap
+    blocks before a fit). The same fit succeeds in a fresh process, and a retry runs on different heap
+    contents (implementation notes, finding 8).
+    """
+    for attempt in range(attempts):
+        try:
+            return call()
+        except ZeroDivisionError:
+            if attempt == attempts - 1:
+                raise
 
 
 def polish_progression(log_theta, X, lam: float, penalty: str = "L1", *, gtol: float = 1e-10,

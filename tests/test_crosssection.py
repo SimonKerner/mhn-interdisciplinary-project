@@ -111,3 +111,35 @@ def test_omhn_ridge_leaves_cross_section_unchanged_but_not_dynamics():
     a[np.arange(n + 1) != j, j] += lo + 0.25 * (hi - lo)
     b[np.arange(n + 1) != j, j] += lo + 0.75 * (hi - lo)
     assert abs(float(pen(jnp.asarray(a))) - float(pen(jnp.asarray(b)))) < 1e-4
+
+
+def test_mhn_retry_on_zero_division_only():
+    from smhn.progression import _retry_mhn
+
+    calls = []
+
+    def flaky():                                   # fails once, as mhn's likelihood does on a zero probability
+        calls.append(1)
+        if len(calls) == 1:
+            raise ZeroDivisionError("float division")
+        return "fit"
+
+    assert _retry_mhn(flaky) == "fit" and len(calls) == 2
+
+    def always():
+        calls.append(1)
+        raise ZeroDivisionError("float division")
+
+    calls.clear()
+    with pytest.raises(ZeroDivisionError):
+        _retry_mhn(always, attempts=3)
+    assert len(calls) == 3
+
+    def other():                                   # any other error is not retried
+        calls.append(1)
+        raise ValueError("bad input")
+
+    calls.clear()
+    with pytest.raises(ValueError):
+        _retry_mhn(other)
+    assert len(calls) == 1

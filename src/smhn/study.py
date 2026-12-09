@@ -339,12 +339,17 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
     # fit at the true kappa instead of a grid. The method's own maximum (ll_free) is the reference; a better
     # fit at the truth only flags an optimizer miss (it is not fed back: real data have no true kappa).
     if kappa > 0:
-        note("fit at the true kappa (coverage)")
+        # two starts, from the free fit and from the kappa = 0 fit, keep the better: started only from a free fit
+        # far from the truth (kappa-hat at the bound 2, truth 0.25-0.5) the fixed-kappa fit can stop in a poor
+        # local optimum, 11-21 log-likelihood units low (3 of 90 kappa > 0 replicates at N = 500, finding 8)
+        note("fit at the true kappa (coverage, 2 starts)")
         t0 = _time.perf_counter()
-        at_truth = fit_survival(eng, theta, kappa=kappa, init=free.params, **tol)
+        fits = [fit_survival(eng, theta, kappa=kappa, init=start, **tol) for start in (free.params, null.params)]
+        at_truth = max(fits, key=lambda f: f.loglik)
         timing["fit_truth"] = _time.perf_counter() - t0
-        n_eval["truth"] = sum(st["n_eval"] for st in at_truth.starts)
+        n_eval["truth"] = sum(st["n_eval"] for f in fits for st in f.starts)
         ll_truth = at_truth.loglik
+        rec["ll_at_truth_starts"] = [f.loglik for f in fits]
     else:
         ll_truth = null.loglik
     lr_truth = 2.0 * (ll_free - ll_truth)
