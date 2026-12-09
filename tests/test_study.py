@@ -93,10 +93,17 @@ def test_replicate_end_to_end_and_summary():
     # constant baseline in the fit (misspecification scenario), oracle network
     r = run_replicate(truth, 300, 0.0, seed=3, oracle_theta=True, fit_baseline=Baseline((0.0,), 2), kappa_starts=(0.1,))
     assert r["theta_error_max"] == 0.0
+    # score test only: no free fit, LR test or coverage; the kappa = 0 fit is the same as in the full replicate
+    s = run_replicate(truth, 400, 0.0, seed=10, free_fit=False)
+    assert "p_kappa" not in s and "ll_free" not in s and 0.0 <= s["p_score"] <= 1.0
+    assert abs(s["ll_kappa0"] - recs[0]["ll_kappa0"]) < 1e-6 and abs(s["score_z"] - recs[0]["score_z"]) < 1e-3
     tab = summarize(recs + [r])
     assert len(tab) == 3 and set(tab.reps) == {1}
-    assert {"reject_rate", "coverage", "beta_rmse_mean", "optimizer_miss", "kappa_hi_median"} <= set(tab.columns)
+    assert {"reject_rate", "reject_rate_score", "coverage", "beta_rmse_mean", "beta_rmse_ph_mean", "optimizer_miss",
+            "kappa_hi_median"} <= set(tab.columns)
     assert tab.coverage.notna().all()                     # also where no profile was run (oracle replicate)
+    both = summarize(recs[:1] + [s])                      # full and score-only records of the same cohort
+    assert both.reps.item() == 2 and both.score_reps.item() == 2 and np.isfinite(both.reject_rate.item())
 
 
 def test_truth_roundtrip_keeps_shared_baseline_shape(tmp_path):

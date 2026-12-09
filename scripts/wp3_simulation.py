@@ -44,7 +44,7 @@ def scenario_list(name: str, st: dict) -> list[dict]:
                   "joint_maxiter": int(st.get("joint_maxiter", 3000)),
                   "joint_reps": st.get("joint_reps"), "profile_reps": st.get("profile_reps"),
                   "fit_cuts": st.get("fit_cuts"), "kappa_starts": st.get("kappa_starts", [0.1, 0.5]),
-                  "kappa_max": float(st.get("kappa_max", 2.0))}
+                  "kappa_max": float(st.get("kappa_max", 2.0)), "free_fit": bool(st.get("free_fit", True))}
             sc["key"] = (f"{name}|{sc['truth']}|N={N}|kappa={kappa:g}|frailty={sc['frailty_var']:g}"
                          f"|oracle={int(sc['oracle_theta'])}")
             # the seed depends on how the data are generated, not on how they are fitted
@@ -84,7 +84,7 @@ def _work(args):
     rec = run_replicate(truth, sc["N"], sc["kappa"], replicate_seed(sc["data_key"], rep), frailty_var=sc["frailty_var"],
                         oracle_theta=sc["oracle_theta"], stage1_penalty=stage1_penalty, fit_baseline=fit_bl,
                         kappa_max=sc["kappa_max"], kappa_starts=tuple(sc["kappa_starts"]),
-                        profile_grid=grid, joint=joint, joint_maxiter=sc["joint_maxiter"],
+                        profile_grid=grid, joint=joint, joint_maxiter=sc["joint_maxiter"], free_fit=sc["free_fit"],
                         log=_progress_logger(str(OUT / f"{sc['study']}.log"), f"rep {rep}"))
     rec.update({"study": sc["study"], "scenario": sc["key"], "data_key": sc["data_key"], "rep": rep})
     return rec
@@ -161,8 +161,9 @@ def cmd_run(cfg, study, reps, workers):
             fh.flush()
             n_done += 1
             el = time.time() - t0
-            print(f"  [{n_done}/{len(jobs)}] {rec['scenario']} rep {rec['rep']}: kappa-hat {rec['ts_kappa']:.3f}, "
-                  f"p {rec['p_kappa']:.3g}, {rec['timing']['total'] / 60:.1f} min "
+            lr = f"kappa-hat {rec['ts_kappa']:.3f}, p {rec['p_kappa']:.3g}, " if "p_kappa" in rec else ""
+            print(f"  [{n_done}/{len(jobs)}] {rec['scenario']} rep {rec['rep']}: {lr}score p {rec['p_score']:.3g}, "
+                  f"{rec['timing']['total'] / 60:.1f} min "
                   f"(elapsed {el / 60:.0f} min, ETA {el / n_done * (len(jobs) - n_done) / 60:.0f} min)", flush=True)
 
 

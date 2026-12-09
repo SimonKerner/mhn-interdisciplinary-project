@@ -2,7 +2,7 @@
 import numpy as np
 
 from smhn import Baseline, SurvivalData, SurvivalEngine, SurvivalParams
-from smhn.fit import fit_survival, kappa_lr_test, profile_interval, profile_kappa
+from smhn.fit import fit_survival, kappa_lr_test, kappa_score_test, profile_interval, profile_kappa
 from smhn.metrics import km_curve
 from smhn.simulate import reverse_km_sampler, sample_genotypes, simulate_survival
 from smhn.survival import predict_survival
@@ -47,6 +47,28 @@ def test_two_stage_recovers_beta_and_kappa_profile_covers_truth():
     assert lo <= p.kappa <= hi
     test = kappa_lr_test(fit.loglik, prof.loglik[prof.kappa == 0.0].item())
     assert 0.0 <= test["p_value"] <= 1.0
+
+
+def test_score_test_is_slope_and_curvature_of_profile_at_zero():
+    """The efficient score and information of kappa at 0 are the slope and curvature of the profile
+    log-likelihood: l_p(d) - l_p(0) = U d - V d^2 / 2 + c d^3 + O(d^4), solved from three small d."""
+    lt, lto, bl, p = _truth(kappa=0.3)
+    rng = np.random.default_rng(5)
+    N = 800
+    X = sample_genotypes(lto, N, rng)
+    T, D, _ = simulate_survival(X, lt, p, bl, rng, censor_times=rng.uniform(1, 8, N))
+    eng = SurvivalEngine(SurvivalData(X, T, D), bl)
+    tight = {"gtol": 1e-9, "ftol": 1e-15}
+    null = fit_survival(eng, lt, kappa=0.0, **tight)
+    sc = kappa_score_test(eng, lt, null.params)
+    d = np.array([0.002, 0.004, 0.006])
+    lp = np.array([fit_survival(eng, lt, kappa=float(x), init=null.params, **tight).loglik for x in d]) - null.loglik
+    U, V, _ = np.linalg.solve(np.c_[d, -d ** 2 / 2, d ** 3], lp)
+    assert abs(sc["score"] - U) < 1e-2 * abs(U) and abs(sc["score_info_obs"] - V) < 1e-2 * V
+    assert sc["score_z"] > 0 and np.isclose(sc["score_z"], sc["score"] / np.sqrt(sc["score_info"]))
+    assert 0.0 < sc["p_value"] < 0.5 and 0.0 < sc["p_value_obs"] < 0.5
+    # the robust variance (sum of the patients' squared efficient scores) estimates the same information
+    assert 0.7 < sc["score_info"] / sc["score_info_obs"] < 1.4
 
 
 def test_reverse_km_sampler_reproduces_censoring_distribution():

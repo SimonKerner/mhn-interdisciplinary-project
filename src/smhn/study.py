@@ -250,7 +250,7 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
                   oracle_theta: bool = False, stage1_penalty: str = "SYM_SPARSE", stage1_lam: float | None = None,
                   fit_baseline: Baseline | None = None, kappa_max: float = 2.0, kappa_starts=(0.1, 0.5),
                   profile_grid=None, joint: bool = False, joint_maxiter: int = 3000, chunk_size: int = 64,
-                  fit_tol=(1e-4, 1e-8), log=None) -> dict:
+                  fit_tol=(1e-4, 1e-8), free_fit: bool = True, log=None) -> dict:
     """Simulate one cohort and fit it; returns a flat record (JSON-serializable).
 
     fit_baseline : baseline of the fitted model (default: the true cuts and strata). A constant baseline
@@ -264,9 +264,11 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
     fit_tol      : (gtol, ftol) of the two-stage fits. Looser than the library default (1e-5, 1e-10): on two
                    pilot replicates kappa-hat agreed to 1e-4 and the LR statistic to 4 decimals, with 20 %
                    fewer evaluations. The joint fit keeps its defaults.
+    free_fit     : False: only the kappa = 0 fit and the score test (``p_score``), no free-kappa fit, LR test,
+                   coverage, profile or joint fit. Seconds instead of minutes; for the size of the score test.
     log          : optional callable(str), called at the start and end of every step (progress of long runs).
     """
-    from .fit import fit_joint, fit_survival, kappa_lr_test, profile_interval, profile_kappa
+    from .fit import fit_joint, fit_survival, kappa_lr_test, kappa_score_test, profile_interval, profile_kappa
     from .progression import fit_progression
 
     def note(msg):
@@ -303,6 +305,21 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
     tol = {"gtol": fit_tol[0], "ftol": fit_tol[1]}
     null = fit_survival(eng, theta, kappa=0.0, **tol)
     timing["fit_kappa0"] = _time.perf_counter() - t0
+    rec.update(_params_record("ph", null.params))
+    rec.update({"ll_kappa0": null.loglik, "converged_kappa0": null.converged})
+
+    note("score test")
+    t0 = _time.perf_counter()
+    sc = kappa_score_test(eng, theta, null.params)
+    timing["score"] = _time.perf_counter() - t0
+    rec.update({"score": sc["score"], "score_info": sc["score_info"], "score_info_obs": sc["score_info_obs"],
+                "score_z": sc["score_z"], "p_score": sc["p_value"], "p_score_obs": sc["p_value_obs"]})
+    if not free_fit:
+        timing["total"] = _time.perf_counter() - t_start
+        rec.update({"timing": timing, "n_eval": {"kappa0": sum(st["n_eval"] for st in null.starts)}})
+        note("done")
+        return rec
+
     note(f"fit free kappa ({len(kappa_starts)} starts)")
     t0 = _time.perf_counter()
     free = fit_survival(eng, theta, kappa_max=kappa_max, kappa_starts=kappa_starts, init=null.params, **tol)
@@ -313,10 +330,9 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
     ll_free = free.loglik
     test = kappa_lr_test(ll_free, null.loglik)
     rec.update(_params_record("ts", free.params))
-    rec.update(_params_record("ph", null.params))
-    rec.update({"ll_kappa0": null.loglik, "ll_free": ll_free, "lr": test["lr"], "p_kappa": test["p_value"],
-                "kappa_at_bound": bool(free.params.kappa <= 1e-6), "converged_kappa0": null.converged,
-                "converged_free": free.converged, "free_starts": free.starts})
+    rec.update({"ll_free": ll_free, "lr": test["lr"], "p_kappa": test["p_value"],
+                "kappa_at_bound": bool(free.params.kappa <= 1e-6), "converged_free": free.converged,
+                "free_starts": free.starts})
 
     # coverage of the profile-likelihood interval by test inversion: the true kappa is inside the 95 % interval
     # {kappa : 2 (ll_free - l_p(kappa)) <= chi2_1(0.95)} iff the profile at the true kappa is above the cut. One
@@ -374,10 +390,12 @@ def run_replicate(truth: Truth, N: int, kappa: float, seed: int, *, frailty_var:
 # summaries
 # --------------------------------------------------------------------------------------------------
 def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
-    """One row per (truth, N, kappa_true, frailty_var, oracle_theta): rejection rate of kappa = 0 (type-I
-    error at kappa = 0, power otherwise) with its Monte-Carlo SE, share of fits at the bound kappa = 0,
-    kappa estimates, beta bias / RMSE (averaged over events), coverage of the 95 % profile interval (test
+    """One row per (truth, N, kappa_true, frailty_var, oracle_theta): rejection rate of kappa = 0 by the LR
+    test and by the score test (type-I error at kappa = 0, power otherwise) with their Monte-Carlo SEs, share
+    of fits at the bound kappa = 0, kappa estimates, beta bias / RMSE of the free-kappa fit (averaged over
+    events, and the worst event) and of the kappa = 0 fit, coverage of the 95 % profile interval (test
     inversion; from the grid where a profile was run), optimizer misses and the joint network shift.
+    Score-only records (``free_fit=False``) fill the score and kappa = 0 columns only.
 
     Records of different studies with the same (truth, N, kappa, frailty) share their simulated cohorts
     (common random numbers), so compare methods on matched replicates, not by these marginal rows alone."""
@@ -385,25 +403,52 @@ def summarize(records: list[dict], level: float = 0.05) -> pd.DataFrame:
         return pd.DataFrame()
     df = pd.DataFrame(records)
     keys = ["truth", "N", "kappa_true", "frailty_var", "oracle_theta"]
+
+    def rate(x):
+        x = x.dropna().astype(float)
+        r = float((x < level).mean()) if len(x) else float("nan")
+        return r, math.sqrt(max(r * (1 - r), 1e-12) / len(x)) if len(x) else float("nan")
+
+    def beta_err(g, prefix):
+        g = g[g[f"{prefix}_beta"].notna()] if f"{prefix}_beta" in g else g.iloc[:0]
+        if not len(g):
+            return float("nan"), float("nan"), float("nan")
+        err = np.vstack(g[f"{prefix}_beta"].to_numpy()) - np.vstack(g["beta_true"].to_numpy())
+        rmse = np.sqrt((err ** 2).mean(axis=0))
+        return float(np.abs(err.mean(axis=0)).max()), float(rmse.mean()), float(rmse.max())
+
     rows = []
     for k, g in df.groupby(keys, sort=True):
         R = len(g)
-        rej = float((g["p_kappa"] < level).mean())
-        bt = np.vstack(g["beta_true"].to_numpy())
-        be = np.vstack(g["ts_beta"].to_numpy())
-        err = be - bt
         row = dict(zip(keys, k))
-        row.update({
-            "reps": R, "deaths_mean": float(g["deaths"].mean()),
-            "reject_rate": rej, "reject_mcse": math.sqrt(max(rej * (1 - rej), 1e-12) / R),
-            "kappa_at_bound": float(g["kappa_at_bound"].mean()),
-            "kappa_hat_mean": float(g["ts_kappa"].mean()), "kappa_hat_median": float(g["ts_kappa"].median()),
-            "kappa_hat_mean_mcse": float(g["ts_kappa"].std(ddof=1) / math.sqrt(R)) if R > 1 else float("nan"),
-            "beta_bias_mean": float(err.mean()), "beta_rmse_mean": float(np.sqrt((err ** 2).mean(axis=0)).mean()),
-            "beta_bias_max_abs": float(np.abs(err.mean(axis=0)).max()),
-            "converged_free": float(g["converged_free"].mean()),
-            "minutes_mean": float(g["timing"].map(lambda t: t["total"]).mean() / 60.0),
-        })
+        row.update({"reps": R, "deaths_mean": float(g["deaths"].mean()),
+                    "minutes_mean": float(g["timing"].map(lambda t: t["total"]).mean() / 60.0)})
+        if "p_kappa" in g and g["p_kappa"].notna().any():
+            gf = g[g["p_kappa"].notna()]
+            rej, se = rate(gf["p_kappa"])
+            bias_max, rmse_mean, rmse_max = beta_err(gf, "ts")
+            row.update({
+                "reject_rate": rej, "reject_mcse": se,
+                "kappa_at_bound": float(gf["kappa_at_bound"].astype(bool).mean()),
+                "kappa_hat_mean": float(gf["ts_kappa"].mean()), "kappa_hat_median": float(gf["ts_kappa"].median()),
+                "kappa_hat_mean_mcse": float(gf["ts_kappa"].std(ddof=1) / math.sqrt(len(gf))) if len(gf) > 1
+                else float("nan"),
+                "beta_bias_mean": float((np.vstack(gf["ts_beta"].to_numpy())
+                                         - np.vstack(gf["beta_true"].to_numpy())).mean()),
+                "beta_rmse_mean": rmse_mean, "beta_rmse_max": rmse_max, "beta_bias_max_abs": bias_max,
+                "converged_free": float(gf["converged_free"].astype(bool).mean()),
+            })
+        if "p_score" in g and g["p_score"].notna().any():
+            rej, se = rate(g["p_score"])
+            row.update({"score_reps": int(g["p_score"].notna().sum()), "reject_rate_score": rej,
+                        "reject_score_mcse": se})
+            if "score_info_obs" in g:
+                # observed-information version; its curvature is <= 0 (no test) in the share given
+                obs = g[g["p_score"].notna()]
+                row.update({"reject_rate_score_obs": float((obs["p_score_obs"].fillna(1.0) < level).mean()),
+                            "score_info_obs_nonpos": float((obs["score_info_obs"] <= 0).mean())})
+        _, ph_rmse_mean, ph_rmse_max = beta_err(g, "ph")
+        row.update({"beta_rmse_ph_mean": ph_rmse_mean, "beta_rmse_ph_max": ph_rmse_max})
         if "kappa_covered" in g and g["kappa_covered"].notna().any():
             gc = g[g["kappa_covered"].notna()]
             cov = float(gc["kappa_covered"].astype(bool).mean())
