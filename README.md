@@ -51,6 +51,10 @@ pip install -e . --no-deps
 pytest -q                                 # unit and acceptance tests (about 1-2 minutes)
 ```
 
+On macOS with a python.org Python, the cBioPortal download fails with `CERTIFICATE_VERIFY_FAILED` until the
+installer's `Install Certificates.command` has been run; alternatively `pip install certifi` and
+`export SSL_CERT_FILE=$(python -m certifi)` before downloading.
+
 ## Quick start
 
 ```python
@@ -87,6 +91,7 @@ python scripts/wp3_simulation.py calibrate               # truths calibrated to 
 python scripts/wp3_simulation.py run smoke --workers 4   # development check, about 5 min
 python scripts/wp3_simulation.py run power --workers 6   # one study of configs/simulation.toml (resumable)
 python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
+python scripts/wp3_paired.py results/wp3/power.jsonl results/wp3/oracle.jsonl   # two studies on the same cohorts
 ```
 
 Run one study at a time with 6 workers (each uses about 3 cores); an interrupted run continues where it

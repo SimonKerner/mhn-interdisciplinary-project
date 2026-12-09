@@ -19,7 +19,7 @@ implementing it.
 | WP2 | kappa bounds, several starts, grid + profile | `fit_survival`, `profile_kappa`, `profile_interval`, `kappa_lr_test` | done |
 | G2 | A1, A2, A3, A5, B1, B2 | `tests/` | **all pass** (see below) |
 | WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done |
-| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec, pilot run; full runs pending (finding 8) |
+| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec; null, score, power, oracle, power_2000 done; power_large, misspecification and METABRIC studies pending (finding 8) |
 | WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done (stratified Cox prediction order fixed 9 Dec, risk = 1 - S(tau)); calibration, time-dependent AUC, CV driver and bootstrap next |
 | WP5 | Tests, pinned environment, CI | `tests/`, `requirements-lock.txt`, `.github/workflows/tests.yml` | done |
 
@@ -233,8 +233,9 @@ implementing it.
        the size but not the power; the score test stays in the records (0.7 min per cohort) but is not a
        candidate for the primary test.
      - *The limit is information, not the test.* Even the profile at the true kappa beats kappa = 0 in only
-       67 % (kappa = 0.25) and 57 % (0.5) of the cohorts, with a median gain of 0.5 and 0.4 in LR units
-       (2 x log-likelihood). No test reaches useful power at N = 500 for kappa <= 0.5. The stage-1 network
+       70 % (kappa = 0.25) and 57 % (0.5) of the cohorts, with a median gain of 0.6 and 0.4 in LR units
+       (2 x log-likelihood; corrected for two stuck fits at the true kappa, see below; first recorded as 67 %
+       and 0.5). No test reaches useful power at N = 500 for kappa <= 0.5. The stage-1 network
        enters only through the alternative (theta-hat error max 0.9 in the median); the oracle study shows
        how much of the loss comes from it.
      - *Estimate.* kappa-hat median 0.21 (true 0.25) and 0.18 (true 0.5), quartiles 0.06-0.56 and 0-0.93, at
@@ -244,6 +245,90 @@ implementing it.
        kappa = 0 fit estimates beta better even when kappa = 0.5 is true.
      - Time per cohort: stage 1 3 s, kappa = 0 fit 1.1 min, score 0.7 min, free fit (2 starts) 4-4.7 min,
        fit at the true kappa 2 min.
+   - *Oracle study done (9 Dec, the 60 power cohorts at kappa = 0 and 0.5 refitted with the true network,
+     89 min on 6 workers of an M3 Pro).* All 60 cohorts match the power study by seed and deaths, and the
+     kappa = 0 fits, which do not use the network, agree across the two machines to 2e-5 in log-likelihood.
+     Comparison on the same cohorts with `scripts/wp3_paired.py` (estimated network in brackets):
+     - *The true network does not recover power.* At kappa = 0.5 the AUC of LR is 0.66 (0.62), LR power at
+       the kappa = 0 arm's empirical 95th percentile 27 % (23 %), and the fit at the true kappa beats
+       kappa = 0 in 63 % (57 %) with a median gain of 0.58 (0.40) LR units. The paired gain difference is
+       +0.19 on average (95 % bootstrap CI -0.14 to 0.52, Wilcoxon p = 0.42; larger with the true network in
+       16 of 30), while 80 % power needs an expected LR of about 6-8.
+     - *The test hardly depends on the network.* LR with the true and the estimated network correlates 0.94
+       (kappa = 0) and 0.92 (0.5) over the cohorts, and the decision at 5 % is the same in 54 of 60. Size is
+       no better: 23 % (7 of 30) against 17 % (5 of 30). This was expected, because at kappa = 0 the network
+       only sets the direction of the alternative.
+     - *Estimate.* kappa-hat median 0.19 (0.18), at the bound 0 in 23 % (30 %); coverage 90 % (87 %). beta from
+       the free fit is no better with the true network (RMSE 0.40 against 0.33 at kappa = 0.5; beta_TP53 0.52
+       against 0.38), so the kappa-beta trade-off is not caused by network error either. beta from the
+       kappa = 0 fit is the same in both arms (RMSE 0.23-0.24).
+     - *Consequence.* Estimating the network from larger genotype-only cohorts would not make kappa
+       detectable at this size. The limit is the survival information itself; what is left is more patients
+       (power_large, power_2000) or genotypes after diagnosis.
+   - *Fit at the true kappa stuck in a local optimum (found and fixed 9 Dec).* The coverage fit started only
+     from the free fit. Where kappa-hat was at or near the bound 2 and the truth 0.25-0.5, it stopped 11-21
+     log-likelihood units low: power replicates 8 and 20 (kappa = 0.25) and oracle replicate 14 (0.5), 3 of
+     90 kappa > 0 replicates. It showed in the oracle record, whose fit at kappa = 0.5 lay far below both
+     kappa = 0 and kappa-hat. Refitted from the kappa = 0 fit, that cohort's profile rises steadily (+4.4,
+     +6.7, +10.6 and +17.9 LR units over kappa = 0 at 0.25, 0.5, 1 and 2). The refits reproduced the recorded
+     stage-1 networks and kappa = 0 fits exactly. Coverage changes in none of the three (LR at the truth
+     10.9-12.3 after the refit); only the gain at the true kappa does. The three records were patched; the
+     old value is kept as `ll_at_truth_original`, and the original files in
+     `results/wp3/backup_before_refit/`. `run_replicate` now fits at the true kappa from both the free and
+     the kappa = 0 fit and keeps the better (`ll_at_truth_starts`; about 1-2 min more per kappa > 0
+     replicate at N = 500).
+   - *Second machine (M3 Pro, 6 + 6 cores, 9 Dec).* The pinned environment installs and all tests pass.
+     Calibrating LUAD gives a byte-identical `truth_tcga_luad.json` (same SHA-256 as on the M1 Pro, 6 of 6
+     runs), and replicates reproduce stage 1 and the kappa = 0 fit, so both machines simulate the same
+     cohorts. Two issues: (1) the python.org Python 3.12 has no CA certificates, so the cBioPortal download
+     fails with CERTIFICATE_VERIFY_FAILED. Fix: run `Install Certificates.command`, or
+     `export SSL_CERT_FILE=$(python -m certifi)` (README). (2) The METABRIC stage-1 CV stopped with a
+     ZeroDivisionError inside `mhn` in 4 of 5 full calibrations, and its result is not reproducible; both
+     come from `mhn` itself (next entry).
+   - *power_2000 done (9 Dec, N = 2,000, 20 cohorts per kappa, 88 min on 6 workers of an M3 Pro, plus one
+     replicate rerun after an `mhn` crash, next entry).* At this size the LR test behaves as the theory
+     says, and kappa = 0.25 is detectable:
+     - *Null (kappa = 0).* The LR test rejects 1 of 20 (5 %, MC SE 4.9 %), and so does the score test.
+       kappa-hat is at 0 in 55 % (theory 50 %); the 95th percentile of LR is 1.4 (theory 2.7, crude with 20
+       cohorts). The observed curvature at 0 is positive in all 20 cohorts (<= 0 in 30 % at N = 391-500),
+       and the score Z has SD 1.00 (0.79 at N = 391). The failures of the test at N = 391-500 (profile
+       convex at 0, drift to large kappa) are small-sample effects.
+     - *Power (kappa = 0.25).* The LR test rejects in 85 % (17 of 20, MC SE 8 %), the score test in 55 %.
+       AUC of LR 0.94 (0.65 at N = 500); LR power at the null arm's empirical 95th percentile 95 %. The gain
+       at the true kappa has a median of 5.7 LR units (0.6 at N = 500), more than the 4-fold growth in N,
+       because the profile only becomes near-quadratic at this size. Both cohorts at kappa = 0.5 of the
+       consistency check (check_large_n) rejected too.
+     - *Estimate.* kappa-hat median 0.28 (true 0.25), quartiles 0.21-0.42, never at a bound. The profile
+       interval covers the truth in only 80 % (16 of 20; P(<= 16 | 95 %) = 0.016). Two misses lie below
+       (kappa-hat 0.07 and 0.01) and two above (0.85 and 1.36), so the interval is too narrow rather than
+       shifted. A likely cause is that the profile treats the stage-1 network as known: its error is not
+       propagated (theta-hat max error median 0.81; 0.89 at N = 500), and at N = 2,000 it is no longer small
+       against the survival information. The largest theta error does not separate the misses (median 0.86
+       against 1.16 for the covered), but it is a crude summary. To check: an oracle arm at N = 2,000,
+       kappa = 0.25 (paired with power_2000, 20 cohorts, about 1.2 h), then the two-stage bootstrap of the
+       review (3.8) if the network is the cause.
+     - *beta.* At kappa = 0.25 the kappa = 0 fit underestimates beta_TP53 (bias -0.14: it averages the
+       fading hazard ratio), and the free fit does not (+0.04), at about the same RMSE (0.17 and 0.18; all
+       events 0.12 and 0.15). Reporting beta from the kappa = 0 fit is right at N = 500, where the free fit
+       trades kappa against beta_TP53; at N = 2,000 the free fit is the unbiased choice.
+     - Time per cohort 10.7 min at kappa = 0 and 14.2 min at 0.25 (6 workers).
+   - *`mhn`'s stage-1 training depends on leftover heap memory (found 9 Dec; retry added).* One power_2000
+     replicate (kappa = 0.25, rep 7) stopped with the ZeroDivisionError of the METABRIC calibration, in
+     `restricted_gradient_and_score`: a line-search iterate gives a sample probability of exactly 0, and
+     `mhn` divides by it. The same fit succeeds in a fresh process (4 of 4, identical result). But fits of
+     the same data differ in the 6th digit between processes, and filling freed heap blocks with -1e300
+     before a fit made 1 of 3 fail. So `mhn` 1.2.3 reads memory it has not written, or otherwise depends
+     on it. The crash is rare in replicates: 1 of 40 fits at N = 2,000 in a long-running worker, none in the
+     null, score and power logs of the M1 Pro or the 60 oracle fits. `fit_progression` now retries
+     `mhn`'s CV and training up to 3 times on ZeroDivisionError (the CV with the same folds). Rep 7 was
+     rerun with it: kappa-hat 0.257, covered, and both starts of the fit at the true kappa agree. With the
+     retry, full calibrations succeed 8 of 8 (1 of 5 before). They do not reproduce for METABRIC: in 3 of 7,
+     the CV's one-standard-error rule chose lambda 0.0005 instead of 0.002, and log theta then differs by up
+     to 5.6. LUAD (lambda 0.01) stays byte-identical. Consequences: keep `truth_metabric_er_pos.json` as it
+     is (lambda 0.002, identical to the M1 Pro's) and do not recalibrate it. At G1, drop 0.0005 from the
+     METABRIC lambda grid or fix lambda, because the fold fits nearly diverge there. The metabric study's
+     replicates use lambda = 1/N = 0.0007, so expect retries there. Worth reporting to the `mhn`
+     maintainers.
 
 9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
    (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
@@ -282,9 +367,12 @@ implementing it.
    behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
    2-3 h per study since the redesign of 9 Dec, finding 8). Done: null (type-I error of the LR test 14.5 %
    at N = 391); coverage stopped after 41 replicates; score (score test 1.5 % on the same cohorts); power
-   at N = 500 (no useful power for either test at kappa <= 0.5). Next, one study at a time: oracle (pairs
-   with power: is the stage-1 network the cause?), power_large, power_2000 (where does kappa become
-   detectable?), constant_baseline, frailty, metabric.
+   at N = 500 (no useful power for either test at kappa <= 0.5); oracle (the true network does not recover
+   power: the limit is the survival information, not stage 1); power_2000 (at N = 2,000 the LR test holds
+   its size and detects kappa = 0.25 in 85 %, but the interval covers in only 80 %). Next, one study at a
+   time: an oracle arm at N = 2,000 (is the undercoverage stage-1 error?), power_large (N = 1,000, the
+   middle of the sample-size curve), then constant_baseline, frailty, metabric (keep the existing METABRIC
+   truth; finding 8).
 5. Improving the kappa test and estimate (finding 8), in this order:
    - keep the LR test and calibrate it by a parametric bootstrap from the kappa = 0 fit for each real
      cohort (B = 200 kappa = 0 and free fits, about 3 h at N = 500 on 6 workers). The score test holds its
