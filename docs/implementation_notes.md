@@ -112,8 +112,8 @@ implementing it.
      collection type as a covariate or drops CDKN2A del.
 
 8. **WP3 simulation study (9 Dec 2026).** `scripts/wp3_simulation.py calibrate | run <study> | summary`,
-   studies in `configs/simulation.toml` (null, power, coverage, joint, frailty, constant_baseline, oracle,
-   metabric; all proposed). Design points:
+   studies in `configs/simulation.toml` (null, coverage, power, power_large, oracle, constant_baseline,
+   frailty, metabric; all proposed). Design points:
    - *No real-data survival result is read* (G3): the truth uses the stage-1 network of the real genotypes,
      crude death rates per stratum and piece, resampled covariate/stratum rows and the reverse KM of
      censoring; beta and gamma are fixed literature-sized values, not estimates from the cohorts.
@@ -163,6 +163,23 @@ implementing it.
      chunks of 256 patients, which padded N = 391 to 512 rows and spilled the stored terms of the backward
      pass out of cache. Equal chunks of at most 64 (7 x 56 rows for N = 391) halved the gradient time
      (0.89 s -> 0.43 s); results are identical.
+   - *Null study done (9 Dec, LUAD truth, N = 391, kappa = 0, 200 replicates, 5.5 h).* The two-stage LR test
+     rejects too often: 29 of 200 at the 5 % level, 14.5 % (MC SE 2.5 %). The statistic is larger than the
+     50:50 chi-squared mixture says: kappa-hat is at 0 in 39 % of replicates (theory 50 %), the 95th
+     percentile of LR is 5.70 (theory 2.71), and LR > 3.84 in 10 %. kappa-hat has median 0.02, 90th
+     percentile 0.92, and sits at the upper bound 2 in 5 %. The joint fit (first 50 replicates) gives
+     median kappa-hat 0.03 and a log-likelihood 0.95 above the two-stage fit on average. Two candidate
+     causes: the test treats the stage-1 network as known (its largest entry error has median 0.95), or
+     the small-sample distribution of LR under weak identification. The oracle study (true network, the
+     same cohorts at kappa = 0, 50 replicates) separates them as a paired comparison. Consequences: power
+     is reported size-adjusted, with the critical value from the kappa = 0 arm at the same N (the power
+     studies include kappa = 0); a parametric bootstrap of the LR null distribution (review, finding 9)
+     becomes the candidate test for the real-data fit.
+   - *Run time (6 workers).* The null study took 5.5 h (median 4.4 min per replicate). In the first 27
+     coverage replicates the two-stage fits take about 5 min; the extra fits take the rest: the joint fit
+     8.7 min on average (one needed 945 evaluations and 70 min) and the 7-point profile 5.5 min. Both run
+     only on the first 50 and 20 replicates of each scenario, so later replicates are faster; the whole run
+     should take about 25-30 h.
 
 9. **Review of 9 December 2026 (time-to-event and Markov-chain check).** The review confirmed the chain
    (generator, uniformization, time-inhomogeneity after diagnosis, censored likelihood, nesting with PH
@@ -199,8 +216,9 @@ implementing it.
 4. WP3 simulation study: driver, pilot and consistency check done 9 Dec (finding 8); run the studies of
    `configs/simulation.toml` (bias of beta, coverage of the kappa interval, power curve 500-2,000 patients,
    behaviour at kappa = 0, both estimators) and write up for gate G3. Design sized for the M1 Pro (about
-   20-25 h, finding 8); started 9 Dec in the order null, coverage, power, power_large, oracle,
-   constant_baseline, frailty, metabric.
+   20-25 h planned, 25-30 h by the first measured times, finding 8); started 9 Dec in the order null,
+   coverage, power, power_large, oracle, constant_baseline, frailty, metabric. Null study done: type-I
+   error 14.5 % at N = 391 (finding 8).
 5. WP4: metrics of finding 9 (Brier / IBS primary, time-dependent AUC, calibration, censoring weights by
    collection type), then the CV driver over the model ladder with paired bootstrap CIs.
 6. Before the METABRIC fit: background hazard for other-cause deaths (finding 9, 3.6).
