@@ -92,6 +92,8 @@ python scripts/wp3_simulation.py run smoke --workers 4   # development check, ab
 python scripts/wp3_simulation.py run power --workers 6   # one study of configs/simulation.toml (resumable)
 python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
 python scripts/wp3_paired.py results/wp3/power.jsonl results/wp3/oracle.jsonl   # two studies on the same cohorts
+python scripts/wp3_prediction.py run --workers 2         # simulated held-out prediction: sMHN vs Cox vs truth
+python scripts/wp3_information.py run --kappa 0.1        # information about kappa per patient -> N for 80 % power
 ```
 
 Run one study at a time with 6 workers (each uses about 3 cores); an interrupted run continues where it

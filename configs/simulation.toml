@@ -145,7 +145,8 @@ N = [500]
 kappa = [0.0, 0.25, 0.5]
 reps = 30
 
-[study.power_large]                   # RQ3: the same at 1,000 patients (one start suffices there). About 1 h.
+[study.power_large]                   # RQ3: the same at 1,000 patients (one start suffices there). DONE 10 Dec
+                                      # (128 min on an M3 Pro; finding 10).
 truth = "tcga_luad"
 N = [1000]
 kappa = [0.0, 0.25, 0.5]
@@ -167,14 +168,17 @@ reps = 30
 oracle_theta = true
 
 [study.constant_baseline]             # misspecification: constant-in-time baseline fitted to a rising hazard
-truth = "tcga_luad"                   # (paired with null). About 25 min.
+truth = "tcga_luad"                   # (paired with null). About 25 min. LOW PRIORITY since 9 Dec: at N = 391 the
+                                      # LR test rejects 14.5 % without misspecification; the paired kappa-hat
+                                      # shift is all it can show.
 N = [391]
 kappa = [0.0]
 reps = 30
 fit_cuts = [0.0]
 
 [study.frailty]                       # misspecification: unobserved heterogeneity at kappa = 0. A frailty makes
-truth = "tcga_luad"                   # hazard ratios fade over time, as kappa > 0 does. About 1.4 h.
+truth = "tcga_luad"                   # hazard ratios fade over time, as kappa > 0 does. About 1.4 h. SUPERSEDED
+                                      # 9 Dec by frailty_2000: at N = 391 the test is invalid anyway (null study).
 N = [391]
 kappa = [0.0]
 reps = 100
@@ -182,7 +186,32 @@ frailty_var = 0.5
 
 [study.metabric]                      # METABRIC ER+ at its real size (secondary). Follow-up to 25 years and
 truth = "metabric_er_pos"             # 847 deaths: the cost per replicate is not measured yet; run
-N = [1444]                            # with --reps 1 first. About 1-2 h estimated.
-kappa = [0.0, 0.25]
+N = [1444]                            # with --reps 1 first. About 1-2 h estimated. kappa 0.25 -> 0.1 on 10 Dec:
+                                      # the information run (finding 10) puts plausible kappa (0.05-0.1) at
+                                      # about 70 % power here, so 0.1 is the question for the real cohort.
+kappa = [0.0, 0.1]
 reps = 20
 kappa_starts = [0.1]
+
+# ------------------------------------------------------------------------------------------------------
+# Added 9 Dec after power_2000 (implementation notes, finding 8): the questions that remain are asked where
+# the LR test is valid (N = 2,000), not at N = 391.
+# ------------------------------------------------------------------------------------------------------
+
+[study.oracle_2000]                   # is the undercoverage at N = 2,000 (80 %) stage-1 error? True network on
+truth = "tcga_luad"                   # the kappa = 0.25 cohorts of power_2000 (paired). DONE 10 Dec (102 min;
+                                      # finding 10).
+N = [2000]
+kappa = [0.25]
+reps = 20
+kappa_starts = [0.1]
+oracle_theta = true
+
+[study.frailty_2000]                  # does unobserved heterogeneity fake kappa where the test holds its size?
+truth = "tcga_luad"                   # Gamma frailty (variance 0.5) on the death hazard, kappa = 0; compare with
+N = [2000]                            # the 1 of 20 rejections of power_2000. DONE 10 Dec (about 1 h, resumed
+                                      # once; finding 10).
+kappa = [0.0]
+reps = 20
+kappa_starts = [0.1]
+frailty_var = 0.5

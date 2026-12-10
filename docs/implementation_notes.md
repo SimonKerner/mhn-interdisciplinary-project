@@ -19,7 +19,7 @@ implementing it.
 | WP2 | kappa bounds, several starts, grid + profile | `fit_survival`, `profile_kappa`, `profile_interval`, `kappa_lr_test` | done |
 | G2 | A1, A2, A3, A5, B1, B2 | `tests/` | **all pass** (see below) |
 | WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done |
-| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec; null, score, power, oracle, power_2000 done; power_large, misspecification and METABRIC studies pending (finding 8) |
+| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec; null, score, power, oracle, power_2000 done (finding 8); oracle_2000, frailty_2000, power_large, prediction and information done 10 Dec (finding 10); metabric pending |
 | WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done (stratified Cox prediction order fixed 9 Dec, risk = 1 - S(tau)); calibration, time-dependent AUC, CV driver and bootstrap next |
 | WP5 | Tests, pinned environment, CI | `tests/`, `requirements-lock.txt`, `.github/workflows/tests.yml` | done |
 
@@ -356,6 +356,125 @@ implementing it.
    - *Open, later:* delayed entry (3.7; needed for MSK / GENIE cohorts), parametric bootstrap of the kappa
      test and a two-stage bootstrap for the kappa interval (3.8, WP3), TRIPOD+AI instead of TRIPOD at G4.
 
+10. **WP3 results of 10 December 2026 and assessment (M3 Pro).** Studies oracle_2000, frailty_2000 and
+    power_large of `configs/simulation.toml`, and two scripts, on simulated data only (gate G1/G3):
+    `scripts/wp3_prediction.py` (held-out prediction against Cox) and `scripts/wp3_information.py`
+    (information about kappa per patient, and the cohort size a test of kappa = 0 needs).
+    - *power_large (N = 1,000, 20 cohorts per kappa, 128 min on 6 workers).* The LR test holds its size: 0
+      of 20 rejections at kappa = 0, 95th percentile of LR 0.96. It rejects in 45 % at kappa = 0.25 and 40 % at
+      0.5 (70 % and 50 % at the null arm's empirical 95th percentile; score test 5 % in both). kappa-hat
+      median 0.33 (quartiles 0.13-0.63) and 0.26 (0.10-1.06, at the bound 2 in 15 %); the profile interval
+      covers in 95 % and 90 %. The LUAD sample-size curve at kappa = 0.25 is now 13 % at N = 500 (at the
+      empirical critical value; the nominal test is invalid there), 45 % (70 %) at 1,000 and 85 % (95 %) at
+      2,000.
+    - *kappa = 0.5 is no easier to detect than 0.25.* Mean gain at the true kappa is 1.4 against 2.1 LR units
+      at N = 1,000 and 1.1 against 0.9 at N = 500. The truth explains why. Without death selection, the TP53
+      hazard ratio fades from 1.28 at diagnosis to 1.13 after 1 year and 1.02 after 3 at kappa = 0.25, and
+      to 1.06 after 1 year at 0.5. Once the ratios have faded within the first year, faster speeds differ
+      only in the first months. So kappa is weakly identified at the top as well as near 0.
+    - *oracle_2000 (true network, 20 cohorts paired with power_2000).* Coverage is 18 of 20 (90 %), against
+      16 of 20 (80 %) with the estimated network on the same cohorts. LR rejections are 16 against 17, and
+      kappa-hat has a median of 0.23 against 0.28. The true network removes 2 of the 4 misses, so stage-1
+      error explains part of the undercoverage. But 20 pairs cannot separate 90 % from 95 %
+      (P(<= 18 | 95 %) = 0.26). Honest intervals need the two-stage bootstrap (review 3.8); the test does not.
+    - *frailty_2000 (N = 2,000, kappa = 0, gamma frailty with variance 0.5, 20 cohorts).* The LR test
+      rejects 1 of 20 (5 %), the score test none. kappa-hat is at 0 in 70 % (55 % in power_2000's null
+      arm), with a 90th percentile of 0.09. Against the expectation of finding 8, moderate unobserved
+      heterogeneity does not fake kappa.
+      - A plausible reason, not tested: a frailty fades all hazard ratios, stage and age included, in
+        proportion to their size, and the stratified baseline absorbs the average. kappa fades only the
+        genotype ratios, and only along the network: a genotype's ratio moves towards those of the states
+        it is likely to reach. The two alternatives point in different directions.
+      - beta from the kappa = 0 fit is attenuated by 0.01-0.05, as a frailty does.
+      - Not tested: a larger frailty variance, or genotype effects that wane by themselves.
+    - *Prediction against Cox (`wp3_prediction.py`: 2 cohorts per cell, N = 500 and 2,000, kappa = 0 and
+      0.25, test cohorts of 2,000).* The sMHN ties the stratified Cox model.
+      - IBS (0.5-3 years) is within 0.0005 (-0.0005 to +0.0002), and Uno's C at 3 years within 0.005.
+      - The sMHN lies slightly closer to the true S(t) (RMSE lower by 0.0004-0.004).
+      - Both beat Kaplan-Meier by 0.005-0.013 IBS.
+      - The true model is better at kappa = 0.25, by 0.003 (N = 2,000) to 0.010 (N = 500) IBS. That is what
+        kappa could add. The fitted sMHN does not get it, because kappa-hat stayed small: 0 at N = 500, and
+        0.02 and 0.09 at N = 2,000, both genuine optima after refits from several starts. Here the free fit
+        therefore predicts like the kappa = 0 fit.
+      - With 2 cohorts per cell, this shows parity, not superiority.
+    - *Information per patient (`wp3_information.py`, true network; LUAD at kappa 0.05 and 0.1 pooled over 3
+      cohorts, otherwise one cohort per point).* It is 2 (l(kappa) - l(0)) / N at the true kappa, and N for
+      80 % power is 6.2 / information:
+
+      | Truth | kappa | Cohort N | Information per patient | N for 80 % power |
+      | --- | --- | --- | --- | --- |
+      | TCGA-LUAD | 0.05 | 3 x 10,000 | 6.2e-4 | 10,000 |
+      | TCGA-LUAD | 0.1 | 3 x 10,000 | 1.1e-3 | 5,600 |
+      | TCGA-LUAD | 0.25 | 10,000 | 1.6e-3 | 4,000 |
+      | TCGA-LUAD | 0.5 | 10,000 | 2.7e-3 | 2,300 |
+      | METABRIC ER+ | 0.05 | 5,000 | 3.0e-4 | 21,000 |
+      | METABRIC ER+ | 0.1 | 5,000 | 3.5e-3 | 1,800 |
+      | METABRIC ER+ | 0.25 | 5,000 | 4.2e-3 | 1,500 |
+
+      - *Noise.* A single cohort's gain has an SD of about 2 sqrt(gain), so each value is uncertain by
+        30-100 %. The three LUAD cohorts gave gains of 5.5, 7.4 and 5.8 at kappa = 0.05, and 13.0, 6.0 and
+        13.8 at 0.1.
+      - *LUAD pooled.* Pooled over the replicate studies at kappa = 0.25 (189 LR units over 85,000 patients),
+        LUAD gives 2.2e-3 per patient and an N80 of about 2,800. That agrees with the observed 45 % at 1,000
+        and 85 % at 2,000.
+      - *METABRIC.* At kappa 0.1-0.25 it carries about 2.7 times LUAD's information per patient, because the
+        signal grows with follow-up (to first order, kappa t). Median follow-up in the truths is 9.9 years
+        against 1.9. Its value at kappa = 0.05 (gain 1.5) is within the noise of one cohort.
+      - *Cost.* METABRIC fits cost about 4.5 times as much per patient: 40 min per fit at N = 5,000, against
+        18 min at N = 10,000 in LUAD.
+    - *What kappa means.* Its unit is MHN time units per year since diagnosis. MHN time is fixed by the
+      oMHN, whose observation (diagnosis) event has base rate 1. One MHN time unit is therefore about the
+      length of a tumour's history before diagnosis (modulated by the observation effects), and 1 / kappa is
+      the number of years after diagnosis that the same amount of progression takes. In patient terms, the
+      new events (of the 10) in the first year after diagnosis, cohort average, are:
+
+      | kappa | TCGA-LUAD | METABRIC ER+ |
+      | --- | --- | --- |
+      | 0.05 | 0.21 | 0.23 |
+      | 0.1 | 0.42 | 0.44 |
+      | 0.25 | 0.98 | 1.02 |
+      | 0.5 | 1.77 | 1.81 |
+
+      - Tumours that took 10-20 years from the first driver to diagnosis give kappa = 0.05-0.1. About one new
+        driver of these 10 genes per patient-year (kappa = 0.25) is high.
+      - kappa is an effective speed under treatment, so it need not equal the speed before diagnosis.
+      - With time in months, kappa would be per month (1/12 of the value per year).
+    - *Assessment.*
+      - *Correctness.* The model is a correct extension of the MHN to time-to-event data:
+        - death is an absorbing state with a genotype-dependent hazard;
+        - the MHN generator drives the genotype after diagnosis;
+        - likelihood and gradients are exact;
+        - it equals Schill's expanded form (A5) and nests the PH model at kappa = 0 (A2, B1, B2).
+      - *Identification.* The survival data reach the network only through kappa, and kappa only through
+        genotype hazard ratios that fade along the network. The free baseline absorbs every common time
+        trend, and the signal is small:
+        - At TCGA-LUAD's size (391 patients, 138 deaths), no test has useful power and the LR test is invalid.
+          There the sMHN is in effect a PH model with genotype covariates, and kappa is a sensitivity parameter.
+        - From about 1,000 patients, the LR test holds its size and beta from the free fit is unbiased.
+        - From 2,000, kappa = 0.25 is detected in 85 %.
+        - Plausible kappa (0.05-0.1) needs about 5,600-10,000 LUAD patients, or about 1,500-2,000 with
+          METABRIC's follow-up.
+      - *Against Cox.* The sMHN loses nothing in prediction: in simulation, IBS and C are equal and it lies
+        slightly closer to the true curves. It is directly comparable: same predictors, same
+        S(t | x, z, stratum), same metrics. It can gain only where kappa is identified. Two things Cox cannot
+        do at all: predict how a surviving patient's tumour genotype evolves (P(x(t) | alive at t)), and
+        give genotype hazard ratios that change with time along the network.
+      - *Stage 1.* The network comes from the cross-sectional genotypes. The survival data barely inform it
+        (oracle studies), so the joint estimator would add little.
+    - *Consequences (proposed for G1).*
+      1. TCGA-LUAD: report the kappa = 0 fit, with kappa as a sensitivity analysis at fixed values (0.05,
+         0.1, 0.25), not as a tested parameter.
+      2. METABRIC ER+ (1,444 patients, up to 25 years of follow-up) is the one cohort at hand where plausible
+         kappa may be detectable. The metabric study, changed to kappa 0 and 0.1, checks this before any
+         real fit. The real fit needs the background hazard (finding 9, 3.6) or the disease-specific endpoint.
+      3. Larger cohorts: MSK-CHORD (`msk_chord_2024` on the cBioPortal datahub; about 25,000 patients of five
+         cancer types, panel genotypes, overall survival) would give the size. Its patients are sequenced
+         after diagnosis, so it needs delayed entry (review 3.7).
+      4. Genotypes after diagnosis (paired primary and relapse or metastasis samples, ctDNA) inform kappa
+         directly, and are the stronger route; the likelihood takes them as one more transition factor.
+      5. Interval for kappa: the two-stage bootstrap (stage-1 error, oracle_2000).
+      6. constant_baseline stays low priority; frailty at N = 391 is superseded by frailty_2000.
+
 ## Next steps (proposed order)
 
 1. G1 with the supervisor: endpoint, horizons, candidate genes and events, strata (NPI vs stage in METABRIC),
@@ -369,10 +488,11 @@ implementing it.
    at N = 391); coverage stopped after 41 replicates; score (score test 1.5 % on the same cohorts); power
    at N = 500 (no useful power for either test at kappa <= 0.5); oracle (the true network does not recover
    power: the limit is the survival information, not stage 1); power_2000 (at N = 2,000 the LR test holds
-   its size and detects kappa = 0.25 in 85 %, but the interval covers in only 80 %). Next, one study at a
-   time: an oracle arm at N = 2,000 (is the undercoverage stage-1 error?), power_large (N = 1,000, the
-   middle of the sample-size curve), then constant_baseline, frailty, metabric (keep the existing METABRIC
-   truth; finding 8).
+   its size and detects kappa = 0.25 in 85 %, but the interval covers in only 80 %). Done 10 Dec (finding
+   10): oracle_2000 (90 % coverage with the true network: stage-1 error is part of the undercoverage),
+   frailty_2000 (a frailty does not fake kappa), power_large (N = 1,000: size holds, 45 % power at 0.25),
+   prediction (ties Cox) and information (N for 80 % power). Next: metabric (kappa 0 and 0.1; keep the
+   existing METABRIC truth; cost measured with one replicate per arm first). constant_baseline low priority.
 5. Improving the kappa test and estimate (finding 8), in this order:
    - keep the LR test and calibrate it by a parametric bootstrap from the kappa = 0 fit for each real
      cohort (B = 200 kappa = 0 and free fits, about 3 h at N = 500 on 6 workers). The score test holds its
