@@ -23,7 +23,7 @@ import pandas as pd
 import jax
 import jax.numpy as jnp
 from scipy.optimize import minimize
-from scipy.stats import chi2
+from scipy.stats import chi2, norm
 
 from .crosssection import PENALTIES, mhn_score, split_log_theta
 from .survival import SurvivalEngine, SurvivalParams
@@ -123,7 +123,7 @@ def fit_survival(engine: SurvivalEngine, theta, *, kappa: float | None = None, i
         z0[layout.i_kappa] = min(max(float(k0), kb[0]), kb[1])
         res = _lbfgsb(fun, z0, bounds, maxiter, gtol, ftol)
         log.append({"kappa_start": float(k0), "objective": float(res.fun), "kappa": float(res.x[layout.i_kappa]),
-                    "converged": bool(res.success)})
+                    "converged": bool(res.success), "n_iter": int(res.nit), "n_eval": int(res.nfev)})
         if best is None or res.fun < best.fun:
             best = res
     params = layout.to_params(best.x)
@@ -215,7 +215,8 @@ def fit_joint(engine: SurvivalEngine, log_theta_init, cs_counts, *, lam: float, 
         w0[n_lt + layout.i_kappa] = min(max(float(k0), kb[0]), kb[1])
         res = _lbfgsb(fun, w0, bounds, maxiter, gtol, ftol)
         log.append({"kappa_start": float(k0), "objective": float(res.fun),
-                    "kappa": float(res.x[n_lt + layout.i_kappa]), "converged": bool(res.success)})
+                    "kappa": float(res.x[n_lt + layout.i_kappa]), "converged": bool(res.success),
+                    "n_iter": int(res.nit), "n_eval": int(res.nfev), "message": str(res.message)})
         if best is None or res.fun < best.fun:
             best = res
     lt_hat = best.x[:n_lt].reshape(shape)
@@ -247,6 +248,66 @@ def kappa_lr_test(loglik_free: float, loglik_kappa0: float) -> dict:
     """LR test of kappa = 0 (on the boundary): the null distribution is 0.5 chi2_0 + 0.5 chi2_1."""
     lr = max(2.0 * (loglik_free - loglik_kappa0), 0.0)
     return {"lr": lr, "p_value": 0.5 * float(chi2.sf(lr, 1)) if lr > 0 else 1.0}
+
+
+def kappa_score_test(engine: SurvivalEngine, theta, params: SurvivalParams, *, h: float = 1e-5) -> dict:
+    """One-sided score test of kappa = 0 at the kappa = 0 fit ``params`` (no fit under the alternative).
+
+    Efficient score U = sum_i u_i with u_i = dl_i/dkappa - I_ke I_ee^-1 dl_i/deta (patient i's score for kappa
+    after projecting out the other parameters eta). Two variances:
+
+    * robust (primary): V = sum_i u_i^2. Patients are independent, so this is the variance of U whatever the
+      curvature; always > 0. ``p_value`` uses it.
+    * observed: V_obs = I_kk - I_ke I_ee^-1 I_ek, the curvature of the profile log-likelihood at 0. In small
+      cohorts it can be negative (the profile is convex at 0 and rises again at larger kappa: weak
+      identification); ``p_value_obs`` is then NaN.
+
+    Z = U / sqrt(V) is N(0, 1) under kappa = 0; p = P(N(0, 1) > Z), the p-value of the 50:50 chi2 mixture for
+    Z^2 when Z > 0. The observed information comes from forward differences of the engine's exact gradient,
+    the patients' scores from forward differences of their log-likelihood terms (step h; forward because
+    kappa < 0 is not a model; the error O(h) is far below the Monte-Carlo error of any study).
+
+    The test only looks at the direction in which a small kappa moves the likelihood: log hazard + kappa t
+    sum_j q_j(x) (e^beta_j - 1), mostly the fading of the hazard ratios of fast events over time. The LR test
+    also searches large kappa, where the model saturates (every patient acquires the fast events within
+    months) and the alternative has another shape (implementation notes, finding 8). Cost: one gradient and
+    one forward pass per parameter at kappa = 0, about as long as the kappa = 0 fit.
+    """
+    lay = engine.layout
+    theta = np.asarray(theta, dtype=float)
+    z0 = lay.pack(params)
+    z0[lay.i_kappa] = 0.0
+    k = lay.i_kappa
+    eta = np.r_[0:k, k + 1:lay.size]
+
+    def diff(f, i):
+        zp = z0.copy()
+        zp[i] += h
+        return (f(zp) - f0[id(f)]) / h
+
+    def grad(z):
+        return engine.value_and_grad(theta, z)[1]
+
+    def terms(z):
+        return engine.loglik_terms(theta, z)
+
+    f0 = {id(grad): grad(z0), id(terms): terms(z0)}
+    g0 = f0[id(grad)]
+    H = np.column_stack([diff(grad, i) for i in range(lay.size)])
+    G = np.column_stack([diff(terms, i) for i in range(lay.size)])     # patients x parameters
+    info = -0.5 * (H + H.T)
+    I_ee = info[np.ix_(eta, eta)]
+    I_ke = info[k, eta]
+    A = np.linalg.solve(I_ee, I_ke)
+    U = float(g0[k] - A @ g0[eta])                       # g_eta ~ 0 at the fit; the projection removes the rest
+    u = G[:, k] - G[:, eta] @ A
+    V = float(u @ u)
+    V_obs = float(info[k, k] - I_ke @ A)
+    z = U / np.sqrt(V) if V > 0 else float("nan")
+    z_obs = U / np.sqrt(V_obs) if V_obs > 0 else float("nan")
+    p = lambda x: float(norm.sf(x)) if np.isfinite(x) else float("nan")
+    return {"score": U, "score_info": V, "score_info_obs": V_obs, "score_z": z, "score_z_obs": z_obs,
+            "p_value": p(z), "p_value_obs": p(z_obs)}
 
 
 def profile_interval(profile: pd.DataFrame, level: float = 0.95) -> tuple[float, float]:

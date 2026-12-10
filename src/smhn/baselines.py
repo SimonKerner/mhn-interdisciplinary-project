@@ -4,6 +4,12 @@ KM (no covariates) -> Cox with clinical covariates (B1) -> Cox with clinical cov
 penalized (B2) -> parametric PH = sMHN at kappa = 0 (B3, ``fit.fit_survival(..., kappa=0)``) ->
 two-stage sMHN (B4) -> joint sMHN. Every model returns survival probabilities at given horizons so
 that all are scored on the same folds with the same metrics.
+
+Risk score: for every model the risk used by Uno's C (and the time-dependent AUC) at horizon tau is
+1 - S(tau | x, z, stratum), via ``predict_risk(..., tau)``. A partial hazard is not a valid common score:
+for a stratified Cox model it drops the stratum baseline (stage, the strongest predictor), and for the
+sMHN at kappa > 0 hazards are not proportional, so no single linear predictor ranks patients at every
+horizon (review of 9 Dec 2026, findings 3.1-3.2).
 """
 from __future__ import annotations
 
@@ -11,6 +17,11 @@ import numpy as np
 import pandas as pd
 
 from .metrics import km_curve
+
+
+def risk_at(surv_at_tau) -> np.ndarray:
+    """Risk score 1 - S(tau) from predicted survival probabilities at tau."""
+    return 1.0 - np.asarray(surv_at_tau, float)
 
 
 class KaplanMeier:
@@ -25,6 +36,9 @@ class KaplanMeier:
         idx = np.searchsorted(self.t, times, side="right") - 1
         s = np.where(idx >= 0, self.S[np.maximum(idx, 0)], 1.0)
         return np.tile(s, (n, 1))
+
+    def predict_risk(self, n: int, tau: float) -> np.ndarray:
+        return risk_at(self.predict_survival(n, [tau])[:, 0])
 
 
 class CoxModel:
@@ -47,10 +61,24 @@ class CoxModel:
         return self
 
     def predict_survival(self, df: pd.DataFrame, times) -> np.ndarray:
-        times = np.atleast_1d(np.asarray(times, float))
-        sf = self.model.predict_survival_function(df[self.columns], times=times)
-        return sf.to_numpy().T
+        """S(t | covariates, stratum): one row per row of ``df`` (in the order of ``df``), one column per time.
 
-    def predict_risk(self, df: pd.DataFrame) -> np.ndarray:
-        """Partial hazard (stratum-free risk score)."""
-        return np.asarray(self.model.predict_partial_hazard(df[self.columns])).reshape(-1)
+        A stratified lifelines model returns its predictions grouped by stratum, not in input order; the
+        columns are therefore re-aligned by label (on a fresh 0..n-1 index, so duplicate or non-contiguous
+        index labels cannot mix patients up).
+        """
+        d = df.reset_index(drop=True)
+        times = np.atleast_1d(np.asarray(times, float))
+        sf = self.model.predict_survival_function(d[self.columns], times=times)
+        if sf.shape[1] != len(d) or not set(sf.columns) == set(d.index):
+            raise RuntimeError("lifelines returned predictions that cannot be matched to the input rows")
+        return sf[d.index].to_numpy().T
+
+    def predict_risk(self, df: pd.DataFrame, tau: float) -> np.ndarray:
+        """Risk score at horizon tau: 1 - S(tau | covariates, stratum) (see the module docstring)."""
+        return risk_at(self.predict_survival(df, [tau])[:, 0])
+
+    def predict_partial_hazard(self, df: pd.DataFrame) -> np.ndarray:
+        """exp(linear predictor). Ignores the stratum of a stratified model; not a risk score for evaluation."""
+        d = df.reset_index(drop=True)
+        return np.asarray(self.model.predict_partial_hazard(d[self.columns])).reshape(-1)

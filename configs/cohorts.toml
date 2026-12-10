@@ -23,6 +23,10 @@ covariates = ["age10", "male"]
 stratum = "stage_group"               # I, II, III, IV (stage IV its own stratum)
 stratum_levels = ["I", "II", "III", "IV"]
 baseline_cuts = [0.0, 0.5, 1.0, 2.0, 3.0]   # years; piecewise-constant death baseline per stratum
+baseline_shape = "shared"             # proposed (review 3.4): log b = eta_stage + psi_piece, 3 + 4 parameters
+baseline_interactions = [[[0], [0, 1]]]   # + stage I in the first year (pieces 0-1) has its own level: 8 in all
+                                      # ("stratified" = a free level per stage and piece: 19 parameters, and
+                                      # stage IV has no death in (0.5, 1] y, so that level runs to the bound)
 horizons = [3.0, 5.0]
 
 [metabric_er_pos]
@@ -39,6 +43,7 @@ covariates = ["age10"]
 stratum = "npi_group"                 # proposed: tumour stage is missing for many METABRIC patients
 stratum_levels = ["good", "moderate", "poor"]
 baseline_cuts = [0.0, 1.0, 2.0, 3.0, 5.0, 10.0]
+baseline_shape = "stratified"         # 847 deaths: a free level per NPI group and piece (17 parameters)
 horizons = [3.0, 5.0]
 
 [progression]

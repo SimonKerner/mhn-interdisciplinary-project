@@ -71,7 +71,13 @@ def test_stage1_wrapper_is_at_the_optimum_of_the_jax_objective():
     fit = fit_progression(X, kind="oMHN", lam=0.01, penalty="L1")
     assert fit.log_theta.shape == (5, 4)
     assert not np.allclose(raw.log_theta, np.round(raw.log_theta, 2))   # not rounded to 2 decimals
-    assert np.abs(np.asarray(grad(jnp.asarray(fit.log_theta)))).max() < 1e-8
+    # mhn stops with gradients ~1e-4 (4e-5 here). The polish runs until f no longer decreases in double
+    # precision; with entries inside the smoothed-L1 kink (|theta| ~ 2e-4 < sqrt(eps)) that floor is a gradient
+    # of ~1e-8, and where exactly it lands depends on the CPU's rounding (7e-9 on macOS arm64, 1.2e-8 on the
+    # CI runner). Test well above the floor and far below mhn's stopping point.
+    g_raw = np.abs(np.asarray(grad(jnp.asarray(raw.log_theta)))).max()
+    g_fit = np.abs(np.asarray(grad(jnp.asarray(fit.log_theta)))).max()
+    assert g_fit < 1e-7 and g_fit < g_raw / 100
     obj = lambda t: float(mhn_objective(jnp.asarray(t), state_counts(X), 0.01, "L1"))
     assert obj(fit.log_theta) <= obj(raw.log_theta)
     # same distribution of genotypes (the networks may differ along the ridge below)
@@ -105,3 +111,35 @@ def test_omhn_ridge_leaves_cross_section_unchanged_but_not_dynamics():
     a[np.arange(n + 1) != j, j] += lo + 0.25 * (hi - lo)
     b[np.arange(n + 1) != j, j] += lo + 0.75 * (hi - lo)
     assert abs(float(pen(jnp.asarray(a))) - float(pen(jnp.asarray(b)))) < 1e-4
+
+
+def test_mhn_retry_on_zero_division_only():
+    from smhn.progression import _retry_mhn
+
+    calls = []
+
+    def flaky():                                   # fails once, as mhn's likelihood does on a zero probability
+        calls.append(1)
+        if len(calls) == 1:
+            raise ZeroDivisionError("float division")
+        return "fit"
+
+    assert _retry_mhn(flaky) == "fit" and len(calls) == 2
+
+    def always():
+        calls.append(1)
+        raise ZeroDivisionError("float division")
+
+    calls.clear()
+    with pytest.raises(ZeroDivisionError):
+        _retry_mhn(always, attempts=3)
+    assert len(calls) == 3
+
+    def other():                                   # any other error is not retried
+        calls.append(1)
+        raise ValueError("bad input")
+
+    calls.clear()
+    with pytest.raises(ValueError):
+        _retry_mhn(other)
+    assert len(calls) == 1

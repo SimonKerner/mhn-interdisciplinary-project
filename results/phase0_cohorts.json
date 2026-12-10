@@ -1,0 +1,160 @@
+{
+ "tcga_luad": {
+  "endpoint": "OS",
+  "flow": [
+   [
+    "patients in the study",
+    566
+   ],
+   [
+    "in the PanCanAtlas freeze",
+    502
+   ],
+   [
+    "OS recorded, time > 0",
+    489
+   ],
+   [
+    "no neoadjuvant treatment",
+    486
+   ],
+   [
+    "no prior malignancy",
+    402
+   ],
+   [
+    "primary tumour profiled for mutations and CNA",
+    402
+   ],
+   [
+    "age, sex and stage known",
+    391
+   ]
+  ],
+  "patients": 391,
+  "deaths": 138,
+  "median_followup_years": 2.5,
+  "stratum_counts": {
+   "I": 213,
+   "II": 91,
+   "III": 64,
+   "IV": 23
+  },
+  "candidate_event_frequencies": {
+   "TP53_mut": 0.5217,
+   "KRAS_mut": 0.2967,
+   "KEAP1_mut": 0.1765,
+   "CDKN2A_del": 0.1688,
+   "STK11_mut": 0.1407,
+   "NKX2-1_amp": 0.133,
+   "TERT_amp": 0.133,
+   "EGFR_mut": 0.1253,
+   "NF1_mut": 0.1125,
+   "SMARCA4_mut": 0.0895,
+   "ATM_mut": 0.087,
+   "MYC_amp": 0.0818,
+   "PTPRD_del": 0.0767,
+   "BRAF_mut": 0.0742,
+   "RBM10_mut": 0.0614,
+   "ARID1A_mut": 0.0588,
+   "PIK3CA_mut": 0.0537,
+   "EGFR_amp": 0.0512,
+   "SETD2_mut": 0.0512,
+   "MDM2_amp": 0.0435,
+   "CDKN2A_mut": 0.0384,
+   "CCND1_amp": 0.0358,
+   "MET_mut": 0.0332,
+   "MET_amp": 0.023,
+   "ERBB2_mut": 0.0153,
+   "SMARCA4_del": 0.0077,
+   "STK11_del": 0.0077
+  },
+  "events_selected_by_rule": [
+   "TP53_mut",
+   "KRAS_mut",
+   "KEAP1_mut",
+   "CDKN2A_del",
+   "STK11_mut",
+   "NKX2-1_amp",
+   "TERT_amp",
+   "EGFR_mut",
+   "NF1_mut",
+   "SMARCA4_mut"
+  ],
+  "warnings": []
+ },
+ "metabric_er_pos": {
+  "endpoint": "OS",
+  "flow": [
+   [
+    "patients in the study",
+    2509
+   ],
+   [
+    "ER positive (IHC)",
+    1817
+   ],
+   [
+    "survival recorded, time > 0",
+    1498
+   ],
+   [
+    "tumour profiled for mutations and CNA",
+    1445
+   ],
+   [
+    "age and NPI known",
+    1444
+   ]
+  ],
+  "patients": 1444,
+  "deaths": 847,
+  "median_followup_years": 16.66,
+  "stratum_counts": {
+   "moderate": 743,
+   "good": 583,
+   "poor": 118
+  },
+  "candidate_event_frequencies": {
+   "PIK3CA_mut": 0.4675,
+   "MYC_amp": 0.2258,
+   "TP53_mut": 0.2188,
+   "CCND1_amp": 0.1994,
+   "ZNF703_amp": 0.1641,
+   "GATA3_mut": 0.151,
+   "FGFR1_amp": 0.1468,
+   "KMT2C_mut": 0.1288,
+   "MAP3K1_mut": 0.1198,
+   "ERBB2_amp": 0.1046,
+   "CDH1_mut": 0.1025,
+   "CBFB_mut": 0.0623,
+   "TBX3_mut": 0.0602,
+   "ARID1A_mut": 0.0568,
+   "AKT1_mut": 0.0457,
+   "PTEN_mut": 0.0429,
+   "NCOR1_mut": 0.0416,
+   "MDM2_amp": 0.0381,
+   "SF3B1_mut": 0.0381,
+   "MAP2K4_mut": 0.0367,
+   "RUNX1_mut": 0.0367,
+   "NF1_mut": 0.0353,
+   "MAP2K4_del": 0.0229,
+   "CDKN2A_del": 0.018,
+   "PTEN_del": 0.0166,
+   "FOXA1_mut": 0.0
+  },
+  "events_selected_by_rule": [
+   "PIK3CA_mut",
+   "MYC_amp",
+   "TP53_mut",
+   "CCND1_amp",
+   "ZNF703_amp",
+   "GATA3_mut",
+   "FGFR1_amp",
+   "KMT2C_mut",
+   "MAP3K1_mut",
+   "ERBB2_amp"
+  ],
+  "warnings": []
+ }
+}

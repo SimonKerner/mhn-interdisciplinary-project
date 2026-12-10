@@ -1,0 +1,10 @@
+frailty_2000: 8 replicates to run (12 already done), 5 workers; progress in results/wp3/frailty_2000.log
+  [1/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 12: kappa-hat 0.000, p 0.496, score p 0.583, 9.4 min (elapsed 9 min, ETA 66 min)
+  [2/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 13: kappa-hat 0.000, p 1, score p 0.72, 9.5 min (elapsed 10 min, ETA 29 min)
+  [3/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 16: kappa-hat 0.000, p 0.498, score p 0.6, 10.3 min (elapsed 10 min, ETA 17 min)
+  [4/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 15: kappa-hat 0.000, p 1, score p 0.742, 10.4 min (elapsed 10 min, ETA 10 min)
+  [5/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 14: kappa-hat 0.000, p 1, score p 0.539, 10.6 min (elapsed 11 min, ETA 6 min)
+  [6/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 18: kappa-hat 0.256, p 0.151, score p 0.363, 7.4 min (elapsed 17 min, ETA 6 min)
+  [7/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 19: kappa-hat 0.032, p 0.362, score p 0.437, 7.8 min (elapsed 18 min, ETA 3 min)
+  [8/8] frailty_2000|tcga_luad|N=2000|kappa=0|frailty=0.5|oracle=0 rep 17: kappa-hat 0.000, p 1, score p 0.973, 9.5 min (elapsed 19 min, ETA 0 min)
+=== frailty_2000 done Thu 00:36

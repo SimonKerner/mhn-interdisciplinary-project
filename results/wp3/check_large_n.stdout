@@ -1,0 +1,5 @@
+check_large_n: 4 replicates to run (0 already done), 4 workers; progress in results/wp3/check_large_n.log
+  [1/4] check_large_n|tcga_luad|N=2000|kappa=0|frailty=0|oracle=0 rep 0: kappa-hat 0.000, p 1, 6.3 min (elapsed 6 min, ETA 19 min)
+  [2/4] check_large_n|tcga_luad|N=2000|kappa=0.5|frailty=0|oracle=0 rep 1: kappa-hat 0.407, p 0.000977, 7.1 min (elapsed 7 min, ETA 7 min)
+  [3/4] check_large_n|tcga_luad|N=2000|kappa=0|frailty=0|oracle=0 rep 1: kappa-hat 0.000, p 1, 7.3 min (elapsed 7 min, ETA 2 min)
+  [4/4] check_large_n|tcga_luad|N=2000|kappa=0.5|frailty=0|oracle=0 rep 0: kappa-hat 0.373, p 0.00706, 7.8 min (elapsed 8 min, ETA 0 min)

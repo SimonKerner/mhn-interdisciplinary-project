@@ -62,10 +62,23 @@ class Baseline:
     ``cuts`` are the left ends of the pieces and start at 0; piece m is (c_m, c_{m+1}], the last piece
     is (c_last, inf). An event exactly at a cut belongs to the piece that ends there, as in the usual
     (start, stop] split of survival data. ``cuts=(0.0,)`` is a constant baseline.
+
+    ``shape`` says how the log baseline log b[s, m] (with log b[0, 0] = 0; alpha is the overall level) is
+    parameterized:
+
+    * ``"stratified"`` (default): a free value for every stratum and piece, n_strata * n_pieces - 1
+      parameters (a stratified piecewise-exponential model);
+    * ``"shared"``: log b[s, m] = eta_s + psi_m, stratum levels and one time shape shared by all strata,
+      (n_strata - 1) + (n_pieces - 1) parameters, plus one parameter per entry of ``interactions``. An
+      interaction (strata, pieces) adds a log-rate shift for those strata in those pieces, e.g.
+      ``((0,), (0, 1))``: stratum 0 has its own level in pieces 0-1. For small cohorts, where a free value
+      per stratum and piece has too few deaths (review of 9 Dec 2026, finding 3.4).
     """
 
     cuts: tuple = (0.0,)
     n_strata: int = 1
+    shape: str = "stratified"
+    interactions: tuple = ()
 
     def __post_init__(self):
         c = np.asarray(self.cuts, dtype=float)
@@ -75,10 +88,55 @@ class Baseline:
             raise ValueError("n_strata must be >= 1")
         object.__setattr__(self, "cuts", tuple(float(x) for x in c))
         object.__setattr__(self, "n_strata", int(self.n_strata))
+        if self.shape not in ("stratified", "shared"):
+            raise ValueError("shape must be 'stratified' or 'shared'")
+        inter = tuple((tuple(sorted(int(s) for s in st)), tuple(sorted(int(m) for m in pc)))
+                      for st, pc in self.interactions)
+        if inter and self.shape != "shared":
+            raise ValueError("interactions are only used with shape='shared' (the stratified shape has them all)")
+        for st, pc in inter:
+            if not st or not pc or min(st) < 0 or max(st) >= self.n_strata or min(pc) < 0 or max(pc) >= len(c):
+                raise ValueError(f"interaction {st, pc} refers to strata or pieces that do not exist")
+        object.__setattr__(self, "interactions", inter)
+        D = self.design()
+        full = np.column_stack([np.ones(D.shape[0]), D])
+        if np.linalg.matrix_rank(full) < full.shape[1]:
+            raise ValueError("baseline parameters are not identifiable (an interaction repeats a stratum level, "
+                             "the time shape or another interaction)")
 
     @property
     def n_pieces(self) -> int:
         return len(self.cuts)
+
+    def design(self) -> np.ndarray:
+        """Matrix D with vec(log b) = D @ (free baseline parameters); rows in (stratum, piece) row-major order.
+
+        The row of log b[0, 0] is 0 in every column (reference): a column that would be 1 there (an
+        interaction containing stratum 0, piece 0) has the constant 1 subtracted, which alpha absorbs, so the
+        model is unchanged and the parameter keeps its meaning (shift inside vs outside the interaction).
+        """
+        S, M = self.n_strata, len(self.cuts)
+        if self.shape == "stratified":
+            return np.eye(S * M)[:, 1:]
+        s_of = np.repeat(np.arange(S), M)
+        m_of = np.tile(np.arange(M), S)
+        cols = [(s_of == s).astype(float) for s in range(1, S)]
+        cols += [(m_of == m).astype(float) for m in range(1, M)]
+        for st, pc in self.interactions:
+            v = (np.isin(s_of, st) & np.isin(m_of, pc)).astype(float)
+            cols.append(v - v[0])
+        return np.column_stack(cols) if cols else np.zeros((S * M, 0))
+
+    @property
+    def n_params(self) -> int:
+        return self.design().shape[1]
+
+    def param_names(self) -> list:
+        S, M = self.n_strata, len(self.cuts)
+        if self.shape == "stratified":
+            return [f"logb[{s},{m}]" for s in range(S) for m in range(M)][1:]
+        return ([f"eta[{s}]" for s in range(1, S)] + [f"psi[{m}]" for m in range(1, M)]
+                + [f"inter[{','.join(map(str, st))}|{','.join(map(str, pc))}]" for st, pc in self.interactions])
 
     def piece(self, t) -> np.ndarray:
         """Index of the piece (c_m, c_{m+1}] that contains t (t = 0 belongs to piece 0)."""
@@ -177,12 +235,19 @@ class SurvivalParams:
 
 
 class ParamLayout:
-    """Flat parameter vector z = [alpha, beta (n), gamma (p), log_b (all entries but [0, 0]), kappa]."""
+    """Flat parameter vector z = [alpha, beta (n), gamma (p), baseline parameters, kappa].
+
+    The baseline parameters map to the full log-baseline matrix by vec(log b) = D @ z_b with D =
+    ``baseline.design()``: all entries but log b[0, 0] for the stratified shape, stratum levels + shared
+    time shape (+ interactions) for the shared shape. Gradients come back through D^T.
+    """
 
     def __init__(self, n: int, p: int, baseline: Baseline):
         self.n, self.p = n, p
         self.n_strata, self.n_pieces = baseline.n_strata, baseline.n_pieces
-        self.n_logb = self.n_strata * self.n_pieces - 1
+        self.D = baseline.design()
+        self.baseline_names = baseline.param_names()
+        self.n_logb = self.D.shape[1]
         self.i_alpha = 0
         self.s_beta = slice(1, 1 + n)
         self.s_gamma = slice(1 + n, 1 + n + p)
@@ -196,12 +261,17 @@ class ParamLayout:
             raise ValueError(f"log_baseline must have shape {(self.n_strata, self.n_pieces)}, got {lb.shape}")
         if params.beta.shape != (self.n,) or params.gamma.shape != (self.p,):
             raise ValueError("beta / gamma have the wrong length")
-        return np.r_[params.alpha, params.beta, params.gamma, lb.reshape(-1)[1:], params.kappa].astype(float)
+        v = lb.reshape(-1)
+        zb = np.linalg.lstsq(self.D, v, rcond=None)[0] if self.n_logb else np.zeros(0)
+        if np.abs(self.D @ zb - v).max() > 1e-8 * (1.0 + np.abs(v).max()):
+            raise ValueError("log_baseline cannot be written with this baseline shape "
+                             "(log_baseline[0, 0] must be 0, and a shared shape needs eta_s + psi_m form)")
+        return np.r_[params.alpha, params.beta, params.gamma, zb, params.kappa].astype(float)
 
     def unpack(self, z):
         """(alpha, beta, gamma, log_b (n_strata x n_pieces), kappa) as numpy arrays."""
         z = np.asarray(z, dtype=float)
-        logb = np.r_[0.0, z[self.s_logb]].reshape(self.n_strata, self.n_pieces)
+        logb = (self.D @ z[self.s_logb]).reshape(self.n_strata, self.n_pieces)
         return z[self.i_alpha], z[self.s_beta], z[self.s_gamma], logb, z[self.i_kappa]
 
     def to_params(self, z) -> SurvivalParams:
@@ -210,7 +280,7 @@ class ParamLayout:
 
     def pack_grad(self, g_alpha, g_beta, g_gamma, g_logb, g_kappa) -> np.ndarray:
         return np.r_[float(g_alpha), np.asarray(g_beta), np.asarray(g_gamma),
-                     np.asarray(g_logb).reshape(-1)[1:], float(g_kappa)].astype(float)
+                     self.D.T @ np.asarray(g_logb).reshape(-1), float(g_kappa)].astype(float)
 
     def bounds(self, kappa=(0.0, 2.0), coef: float = 10.0, alpha=(-20.0, 10.0)) -> list:
         """Box constraints for L-BFGS-B: alpha (log death rate per year) in ``alpha``, every log hazard ratio
@@ -220,8 +290,7 @@ class ParamLayout:
     def names(self, event_names=None, covariate_names=None) -> list:
         ev = event_names or [f"x{j}" for j in range(self.n)]
         cv = covariate_names or [f"z{j}" for j in range(self.p)]
-        lb = [f"logb[{s},{m}]" for s in range(self.n_strata) for m in range(self.n_pieces)][1:]
-        return ["alpha"] + [f"beta[{e}]" for e in ev] + [f"gamma[{c}]" for c in cv] + lb + ["kappa"]
+        return ["alpha"] + [f"beta[{e}]" for e in ev] + [f"gamma[{c}]" for c in cv] + self.baseline_names + ["kappa"]
 
 
 # --------------------------------------------------------------------------------------------------
@@ -292,11 +361,14 @@ class SurvivalEngine:
     data, baseline : the patients and the baseline specification.
     dt_max : longest grid step in years (the grid also contains every baseline cut). Longer steps need
              fewer matrix-vector products in total; every step gets its own number of terms.
-    chunk_size : patients per jitted evaluation (memory vs. compile size).
+    chunk_size : most patients per jitted evaluation. The patients are split into equal chunks of at most
+                 this size (rounded up to a multiple of 8), so that little work goes to padding. Small
+                 chunks keep the stored terms of the backward pass in cache: on an M1 Pro a gradient
+                 costs 1.35 ms per patient row at 32-64 and 1.74 ms at 256 (n = 10, K = 80).
     tail_tol : bound on the omitted uniformization tail per grid step.
     """
 
-    def __init__(self, data: SurvivalData, baseline: Baseline, *, dt_max: float = 5.0, chunk_size: int = 256,
+    def __init__(self, data: SurvivalData, baseline: Baseline, *, dt_max: float = 5.0, chunk_size: int = 64,
                  tail_tol: float = 1e-13):
         if data.N == 0:
             raise ValueError("no patients")
@@ -315,9 +387,12 @@ class SurvivalEngine:
         self.H = np.clip(data.time[None, :] - self.grid[:-1, None], 0.0, self.width[:, None])   # (M, N)
         # strata present, for the uniformization bound
         self._strata_present = np.unique(data.stratum)
-        # fixed-size chunks of patients sorted by follow-up, so that chunks of short follow-up skip the late
-        # grid steps; padding with zero-weight copies of the chunk's first patient
-        self.chunk_size = int(min(chunk_size, data.N))
+        # equal chunks of patients sorted by follow-up, so that chunks of short follow-up skip the late grid
+        # steps; padding with zero-weight copies of the chunk's first patient. N = 391 with chunks of 256 would
+        # compute 512 rows; equal chunks of at most 64 compute 7 x 56 = 392.
+        n_chunks = int(math.ceil(data.N / chunk_size))
+        size = int(math.ceil(data.N / n_chunks))
+        self.chunk_size = min(int(chunk_size), 8 * int(math.ceil(size / 8)))
         order = np.argsort(data.time, kind="stable")
         self._chunks = []
         for start in range(0, data.N, self.chunk_size):
@@ -436,7 +511,7 @@ class SurvivalEngine:
 # predictions
 # --------------------------------------------------------------------------------------------------
 def predict_survival(theta, params: SurvivalParams, X, times, baseline: Baseline, *, Z=None, stratum=None,
-                     dt_max: float = 5.0, chunk_size: int = 256) -> np.ndarray:
+                     dt_max: float = 5.0, chunk_size: int = 64) -> np.ndarray:
     """S(t | x, z, stratum) for every patient (rows) and every time in ``times`` (columns)."""
     X = np.asarray(X)
     times = np.atleast_1d(np.asarray(times, dtype=float))

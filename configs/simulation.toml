@@ -1,0 +1,225 @@
+# WP3 simulation study (experiment design; gate G3: estimator behaviour known before real-data results).
+#
+# STATUS: PROPOSED. Run with scripts/wp3_simulation.py (calibrate -> run <study> -> summary).
+#
+# A truth is calibrated to a real cohort WITHOUT reading any survival-model result: the stage-1 oMHN of the
+# cohort's genotypes, crude death rates per stratum and piece (Phase 0), resampled covariate/stratum rows and
+# the reverse Kaplan-Meier of censoring. beta and gamma below are plausible effect sizes of the order
+# reported in the literature (log hazard ratios), NOT estimates from these cohorts. Events not listed have
+# beta = 0. Replicates fit stage 1 with lambda = 1/N (the real analysis chooses lambda by inner CV).
+
+[truth.tcga_luad]
+cohort = "tcga_luad"                  # section of configs/cohorts.toml; events by its frequency rule
+stage1_penalty = "SYM_SPARSE"
+gamma = [0.2, 0.1]                    # age per 10 years, male
+
+[truth.tcga_luad.beta]                # log hazard ratios of the events (others 0)
+TP53_mut = 0.25
+KEAP1_mut = 0.35
+STK11_mut = 0.35
+CDKN2A_del = 0.25
+KRAS_mut = 0.1
+EGFR_mut = -0.2
+SMARCA4_mut = 0.4
+
+[truth.metabric_er_pos]
+cohort = "metabric_er_pos"
+stage1_penalty = "SYM_SPARSE"
+gamma = [0.5]                         # age per 10 years (overall survival: other-cause deaths)
+
+[truth.metabric_er_pos.beta]
+TP53_mut = 0.4
+ERBB2_amp = 0.35
+CCND1_amp = 0.2
+FGFR1_amp = 0.2
+MYC_amp = 0.15
+ZNF703_amp = 0.15
+GATA3_mut = -0.15
+MAP3K1_mut = -0.2
+PIK3CA_mut = -0.1
+
+# ------------------------------------------------------------------------------------------------------
+# Studies. Every combination of N and kappa is one scenario with `reps` replicates. Options:
+#   kappa_starts   starting values of the free-kappa fit (default [0.1, 0.5]); kappa_max (default 2)
+#   profile_grid   kappa grid of the profile likelihood (interval coverage); the free fit is added to it
+#   joint          also fit the joint model (network shift, RQ2 / check C2); joint_maxiter caps its
+#                  L-BFGS-B iterations (default 3000; it converged in 80-100 evaluations in the pilot)
+#   joint_reps, profile_reps   joint fit / profile only on the first R replicates of each scenario
+#   frailty_var    gamma frailty in the simulation (misspecification)
+#   fit_cuts       baseline cuts of the FITTED model (e.g. [0.0] = constant in time: misspecification)
+#   oracle_theta   use the true network instead of a stage-1 fit
+#   free_fit       false: only the kappa = 0 fit and the score test (no free fit, LR test or coverage)
+# Every replicate records both tests of kappa = 0: the LR test (free fit) and the score test (kappa = 0 fit
+# only, seconds).
+# Cost per replicate (LUAD truth, N = 391, 10 events; pilot of 9 Dec on an M1 Pro with 8 processes in
+# parallel): fit at kappa = 0 1.3-1.9 min; free-kappa fit with two starts 4-10.5 min (106-192 evaluations;
+# more when kappa-hat is large, because the uniformization then needs more terms); profile of 7 points
+# 6-14 min; joint fit 4-5 min. Time per evaluation is roughly linear in N.
+# ------------------------------------------------------------------------------------------------------
+
+[study.pilot]                         # smoke run: kappa test and profile (16-21 min per replicate)
+truth = "tcga_luad"
+N = [391]
+kappa = [0.0, 0.5]
+reps = 3
+profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
+
+[study.pilot_joint]                   # cost of the joint fit (6-9 min per replicate)
+truth = "tcga_luad"
+N = [391]
+kappa = [0.5]
+reps = 2
+joint = true
+joint_maxiter = 500
+kappa_starts = [0.1]
+
+[study.check_large_n]                 # consistency: does kappa-hat approach the truth at N = 2000?
+truth = "tcga_luad"
+N = [2000]
+kappa = [0.0, 0.5]
+reps = 2
+kappa_starts = [0.1]
+
+[study.check_large_n_oracle]          # the same with the true network (no stage-1 error)
+truth = "tcga_luad"
+N = [2000]
+kappa = [0.0, 0.5]
+reps = 2
+kappa_starts = [0.1]
+oracle_theta = true
+
+[study.smoke]                         # development: end-to-end check of a code change in about 5 min
+truth = "tcga_luad"                   # (4 workers); not part of the results
+N = [200]
+kappa = [0.0, 0.5]
+reps = 2
+kappa_starts = [0.1]
+
+# ------------------------------------------------------------------------------------------------------
+# Main studies. Each takes at most 2-3 h on an M1 Pro with 6 workers (estimates from the measured times of
+# 9 Dec, per replicate and worker: N = 391 with two starts 5 min; N = 2000 with one start 7 min; the score
+# test about as long as the kappa = 0 fit, 1-2 min at N = 391). Run one study at a time; for development,
+# run a study with --reps 2 or the smoke study. Replicate numbers follow the Monte-Carlo SE each question needs (Morris,
+# White & Crowther 2019):
+#   type-I error:        SE = sqrt(p (1 - p) / R): 1.5 points at R = 200 and p = 5 %, 3.5 at R = 100 and 14 %
+#   power and coverage:  SE at most 9 points per design point at R = 30, 11 at R = 20; the curves are read
+#                        from a logistic regression over all design points (N = 391-2,000), not point by point;
+#                        coverage comes from the kappa > 0 arms by test inversion (one extra fit per replicate)
+#   paired comparisons:  seeds depend only on (truth, N, kappa, frailty, replicate), so studies that differ
+#                        only in the fitted method (score test, oracle network, constant baseline) fit the
+#                        same cohorts as null / power; 30 pairs suffice for a paired difference
+# Changed on 9 Dec after the null study (implementation notes, finding 8): the separate coverage study and
+# the joint fits were dropped (coverage comes from the power arms; the joint fit cost 9-70 min per replicate
+# and estimated beta worse), kappa = 0.1 was dropped from the power grid (power there is close to the size),
+# and the score test was added.
+# ------------------------------------------------------------------------------------------------------
+
+[study.null]                          # DONE 9 Dec (5.5 h with the joint fits). kappa = 0: type-I error of
+truth = "tcga_luad"                   # the LR test, kappa-hat at 0; joint vs two-stage on the first 50
+N = [391]
+kappa = [0.0]
+reps = 200
+joint = true
+joint_reps = 50
+
+[study.coverage]                      # STOPPED 9 Dec after 41 replicates of kappa = 0.25 (joint fit on all,
+truth = "tcga_luad"                   # profile on 20); kept as they are. Coverage now comes from the power arms.
+N = [391]
+kappa = [0.25]
+reps = 41
+joint = true
+joint_reps = 50
+profile_grid = [0.0, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
+profile_reps = 20
+
+[study.score]                         # size of the score test on the 200 null cohorts (paired with null,
+truth = "tcga_luad"                   # which has the LR test on the same data). DONE 9 Dec (52 min).
+N = [391]
+kappa = [0.0]
+reps = 200
+free_fit = false
+
+[study.power]                         # RQ3: size and power of both tests, coverage, bias at 500 patients
+truth = "tcga_luad"                   # (two starts, as at N = 391). DONE 9 Dec (117 min).
+N = [500]
+kappa = [0.0, 0.25, 0.5]
+reps = 30
+
+[study.power_large]                   # RQ3: the same at 1,000 patients (one start suffices there). DONE 10 Dec
+                                      # (128 min on an M3 Pro; finding 10).
+truth = "tcga_luad"
+N = [1000]
+kappa = [0.0, 0.25, 0.5]
+reps = 20
+kappa_starts = [0.1]
+
+[study.power_2000]                    # RQ3: 2,000 patients; kappa = 0.5 left out (both pilot replicates had
+truth = "tcga_luad"                   # p < 0.01 there). DONE 9 Dec (88 min on an M3 Pro, one replicate rerun).
+N = [2000]
+kappa = [0.0, 0.25]
+reps = 20
+kappa_starts = [0.1]
+
+[study.oracle]                        # what stage-1 estimation costs: true network on the power cohorts
+truth = "tcga_luad"                   # (paired with power, N = 500). DONE 9 Dec (89 min on an M3 Pro).
+N = [500]
+kappa = [0.0, 0.5]
+reps = 30
+oracle_theta = true
+
+[study.constant_baseline]             # misspecification: constant-in-time baseline fitted to a rising hazard
+truth = "tcga_luad"                   # (paired with null). About 25 min. LOW PRIORITY since 9 Dec: at N = 391 the
+                                      # LR test rejects 14.5 % without misspecification; the paired kappa-hat
+                                      # shift is all it can show.
+N = [391]
+kappa = [0.0]
+reps = 30
+fit_cuts = [0.0]
+
+[study.frailty]                       # misspecification: unobserved heterogeneity at kappa = 0. A frailty makes
+truth = "tcga_luad"                   # hazard ratios fade over time, as kappa > 0 does. About 1.4 h. SUPERSEDED
+                                      # 9 Dec by frailty_2000: at N = 391 the test is invalid anyway (null study).
+N = [391]
+kappa = [0.0]
+reps = 100
+frailty_var = 0.5
+
+[study.metabric]                      # METABRIC ER+ at its real size (secondary). Follow-up to 25 years and
+truth = "metabric_er_pos"             # 847 deaths: the cost per replicate is not measured yet; run
+N = [1444]                            # with --reps 1 first. DONE 10 Dec (9 h on 6 workers). kappa 0.25 -> 0.1:
+                                      # the information run (finding 10) puts plausible kappa (0.05-0.1) at
+                                      # about 70 % power here, so 0.1 is the question for the real cohort.
+kappa = [0.0, 0.1]
+reps = 20
+kappa_starts = [0.1]
+
+# ------------------------------------------------------------------------------------------------------
+# Added 9 Dec after power_2000 (implementation notes, finding 8): the questions that remain are asked where
+# the LR test is valid (N = 2,000), not at N = 391.
+# ------------------------------------------------------------------------------------------------------
+
+[study.oracle_2000]                   # is the undercoverage at N = 2,000 (80 %) stage-1 error? True network on
+truth = "tcga_luad"                   # the kappa = 0.25 cohorts of power_2000 (paired). DONE 10 Dec (102 min;
+                                      # finding 10).
+N = [2000]
+kappa = [0.25]
+reps = 20
+kappa_starts = [0.1]
+oracle_theta = true
+
+[study.frailty_2000]                  # does unobserved heterogeneity fake kappa where the test holds its size?
+truth = "tcga_luad"                   # Gamma frailty (variance 0.5) on the death hazard, kappa = 0; compare with
+N = [2000]                            # the 1 of 20 rejections of power_2000. DONE 10 Dec (about 1 h, resumed
+                                      # once; finding 10).
+kappa = [0.0]
+reps = 20
+kappa_starts = [0.1]
+frailty_var = 0.5
+
+[study.metabric_oracle]               # is METABRIC's split kappa-hat (half the kappa = 0.1 cohorts near 0, coverage
+truth = "metabric_er_pos"             # 75 %) stage-1 error? Its network error is 4 times LUAD's (max |error|
+N = [1444]                            # median 2.9 against 0.7-0.8). True network on the kappa = 0.1 cohorts of
+kappa = [0.1]                         # metabric (paired). About 5-6 h on 6 workers. Added 10 Dec (finding 10).
+reps = 20
+kappa_starts = [0.1]
+oracle_theta = true

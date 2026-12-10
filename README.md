@@ -32,6 +32,8 @@ its progression rows `log_theta[:-1]` drive the dynamics after diagnosis.
 | Survival likelihood: uniformization with adaptive terms per step, strata, piecewise baseline, covariates, κ ≥ 0; exact gradients (JAX) for α, β, γ, log b, κ and all of θ | `smhn.survival` |
 | Two-stage and joint fits, bounded κ with several starts, κ profile likelihood and boundary LR test | `smhn.fit` |
 | Exact cohort simulation (Gillespie), reverse-KM censoring, frailty | `smhn.simulate` |
+| Simulation study: truths calibrated to the cohorts, replicates, summaries (WP3) | `smhn.study` |
+| Phase-0 data checks: hazard over time, reverse Cox, events by group (WP1) | `smhn.phase0` |
 | Cox / KM baselines; Uno's C, IPCW Brier, IBS | `smhn.baselines`, `smhn.metrics` |
 | cBioPortal download with manifest, TCGA-LUAD / METABRIC cohorts, event matrices, folds | `smhn.data`, `smhn.folds`, `configs/cohorts.toml` |
 
@@ -48,6 +50,10 @@ pip install -r requirements-lock.txt      # pinned versions used for the tests
 pip install -e . --no-deps
 pytest -q                                 # unit and acceptance tests (about 1-2 minutes)
 ```
+
+On macOS with a python.org Python, the cBioPortal download fails with `CERTIFICATE_VERIFY_FAILED` until the
+installer's `Install Certificates.command` has been run; alternatively `pip install certifi` and
+`export SSL_CERT_FILE=$(python -m certifi)` before downloading.
 
 ## Quick start
 
@@ -73,9 +79,27 @@ Uno's C and integrated Brier score).
 ```bash
 python scripts/download_data.py           # cBioPortal study archives -> data/raw/<study>/ (+ manifest.json)
 python scripts/phase0_cohorts.py          # flow charts and candidate event frequencies -> results/
+python scripts/phase0_checks.py           # checks B1-B4 and the hazard over time -> results/
 ```
 
 Data are never committed. Every download records URLs, SHA-256 checksums and the UTC time.
+
+## Simulation study (WP3, gate G3)
+
+```bash
+python scripts/wp3_simulation.py calibrate               # truths calibrated to the cohorts -> results/wp3/
+python scripts/wp3_simulation.py run smoke --workers 4   # development check, about 5 min
+python scripts/wp3_simulation.py run power --workers 6   # one study of configs/simulation.toml (resumable)
+python scripts/wp3_simulation.py summary                 # type-I error, power, coverage, bias -> results/wp3/
+python scripts/wp3_paired.py results/wp3/power.jsonl results/wp3/oracle.jsonl   # two studies on the same cohorts
+python scripts/wp3_prediction.py run --workers 2         # simulated held-out prediction: sMHN vs Cox vs truth
+python scripts/wp3_information.py run --kappa 0.1        # information about kappa per patient -> N for 80 % power
+```
+
+Run one study at a time with 6 workers (each uses about 3 cores); an interrupted run continues where it
+stopped. Each main study (score, power, power_large, power_2000, oracle, constant_baseline, frailty,
+metabric) takes at most 2-3 h on an M1 Pro; `--reps 2` gives a quick version of any study. Replicate numbers
+and the pairing of studies by shared seeds are explained in `configs/simulation.toml`.
 
 ## Tests (gate G2)
 

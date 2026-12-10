@@ -1,0 +1,2 @@
+metabric_oracle: 20 replicates to run (0 already done), 6 workers; progress in results/wp3/metabric_oracle.log
+  [1/20] metabric_oracle|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=1 rep 2: kappa-hat 0.040, p 0.0359, score p 0.0183, 40.9 min (elapsed 41 min, ETA 777 min)
