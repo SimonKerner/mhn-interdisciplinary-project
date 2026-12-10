@@ -1,0 +1,3 @@
+pilot_joint: 2 replicates to run (0 already done), 2 workers; progress in results/wp3/pilot_joint.log
+  [1/2] pilot_joint|tcga_luad|N=391|kappa=0.5|frailty=0|oracle=0 rep 1: kappa-hat 0.009, p 0.446, 6.0 min (elapsed 6 min, ETA 6 min)
+  [2/2] pilot_joint|tcga_luad|N=391|kappa=0.5|frailty=0|oracle=0 rep 0: kappa-hat 0.052, p 0.407, 8.5 min (elapsed 8 min, ETA 0 min)

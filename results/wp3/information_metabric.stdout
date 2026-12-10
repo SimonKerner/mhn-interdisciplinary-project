@@ -1,0 +1,4 @@
+information: 3 cohorts to fit (4 done), 1 workers
+  metabric_er_pos kappa 0.05, N 5000: gain 1.47, per patient 2.95e-04 (86.5 min)
+  metabric_er_pos kappa 0.1, N 5000: gain 17.51, per patient 3.50e-03 (77.3 min)
+  metabric_er_pos kappa 0.25, N 5000: gain 21.03, per patient 4.21e-03 (90.2 min)

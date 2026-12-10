@@ -1,0 +1,10 @@
+prediction: 8 replicates to run (0 done), 1 workers
+  N=500 kappa=0 rep 0: kappa-hat 0.000; true IBS 0.1449, smhn_k0 IBS 0.1475, smhn_free IBS 0.1475, cox IBS 0.1480, km IBS 0.1541 (8.0 min)
+  N=500 kappa=0 rep 1: kappa-hat 0.000; true IBS 0.1364, smhn_k0 IBS 0.1402, smhn_free IBS 0.1402, cox IBS 0.1402, km IBS 0.1501 (6.9 min)
+  N=500 kappa=0.25 rep 0: kappa-hat 0.000; true IBS 0.1496, smhn_k0 IBS 0.1590, smhn_free IBS 0.1590, cox IBS 0.1601, km IBS 0.1635 (6.7 min)
+  N=500 kappa=0.25 rep 1: kappa-hat 0.000; true IBS 0.1483, smhn_k0 IBS 0.1583, smhn_free IBS 0.1583, cox IBS 0.1578, km IBS 0.1633 (7.4 min)
+  N=2000 kappa=0 rep 0: kappa-hat 0.056; true IBS 0.1474, smhn_k0 IBS 0.1490, smhn_free IBS 0.1491, cox IBS 0.1491, km IBS 0.1671 (11.5 min)
+  N=2000 kappa=0 rep 1: kappa-hat 0.068; true IBS 0.1424, smhn_k0 IBS 0.1442, smhn_free IBS 0.1444, cox IBS 0.1440, km IBS 0.1500 (11.6 min)
+  N=2000 kappa=0.25 rep 0: kappa-hat 0.021; true IBS 0.1541, smhn_k0 IBS 0.1570, smhn_free IBS 0.1571, cox IBS 0.1571, km IBS 0.1670 (7.4 min)
+  N=2000 kappa=0.25 rep 1: kappa-hat 0.091; true IBS 0.1446, smhn_k0 IBS 0.1470, smhn_free IBS 0.1471, cox IBS 0.1479, km IBS 0.1638 (10.1 min)
+=== prediction done 23:31

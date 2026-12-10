@@ -1,0 +1,1081 @@
+{
+ "tcga_luad": {
+  "patients": 391,
+  "deaths": 138,
+  "events": [
+   "TP53_mut",
+   "KRAS_mut",
+   "KEAP1_mut",
+   "CDKN2A_del",
+   "STK11_mut",
+   "NKX2-1_amp",
+   "TERT_amp",
+   "EGFR_mut",
+   "NF1_mut",
+   "SMARCA4_mut"
+  ],
+  "B1_time_origin": {
+   "days_to_initial_pathologic_diagnosis_eq_0": 391,
+   "days_to_initial_pathologic_diagnosis_missing": 0,
+   "censored_with_days_last_followup": 253,
+   "censored_max_abs_diff_days_OS_vs_last_followup": 69.39831357625008,
+   "note": "OS (TCGA-CDR) is measured from the initial pathologic diagnosis. The cBioPortal tables have neither treatment-start dates nor days to sample collection, so the biopsy-to-treatment gap cannot be checked here (needs the GDC biospecimen and treatment tables)."
+  },
+  "H_hazard_over_time": {
+   "by_year": [
+    {
+     "piece": 0,
+     "start": 0.0,
+     "stop": 1.0,
+     "at_risk": 391,
+     "deaths": 37,
+     "person_years": 346.98316,
+     "rate": 0.10663,
+     "rate_lo": 0.07508,
+     "rate_hi": 0.14698
+    },
+    {
+     "piece": 1,
+     "start": 1.0,
+     "stop": 2.0,
+     "at_risk": 310,
+     "deaths": 38,
+     "person_years": 246.76777,
+     "rate": 0.15399,
+     "rate_lo": 0.10897,
+     "rate_hi": 0.21136
+    },
+    {
+     "piece": 2,
+     "start": 2.0,
+     "stop": 3.0,
+     "at_risk": 183,
+     "deaths": 26,
+     "person_years": 141.69665,
+     "rate": 0.18349,
+     "rate_lo": 0.11986,
+     "rate_hi": 0.26886
+    },
+    {
+     "piece": 3,
+     "start": 3.0,
+     "stop": 4.0,
+     "at_risk": 109,
+     "deaths": 16,
+     "person_years": 83.40927,
+     "rate": 0.19183,
+     "rate_lo": 0.10964,
+     "rate_hi": 0.31151
+    },
+    {
+     "piece": 4,
+     "start": 4.0,
+     "stop": 5.0,
+     "at_risk": 64,
+     "deaths": 12,
+     "person_years": 52.62637,
+     "rate": 0.22802,
+     "rate_lo": 0.11782,
+     "rate_hi": 0.39831
+    }
+   ],
+   "trend_unadjusted": {
+    "hr_per_year": 1.2085202826523116,
+    "ci95": [
+     1.0603922091749851,
+     1.3773406301413227
+    ],
+    "p_value": 0.004526690590571661,
+    "deaths": 129,
+    "person_years": 871.4832166390834,
+    "adjusted_for": [],
+    "nonlinearity_lr": 0.9077006218783481,
+    "nonlinearity_df": 3,
+    "nonlinearity_p": 0.8235690852172557
+   },
+   "trend_adjusted": {
+    "hr_per_year": 1.2553594989374446,
+    "ci95": [
+     1.0993557110843746,
+     1.433500963958262
+    ],
+    "p_value": 0.0007820939111361223,
+    "deaths": 129,
+    "person_years": 871.4832166390834,
+    "adjusted_for": [
+     "age10",
+     "male",
+     "stage_II",
+     "stage_III",
+     "stage_IV"
+    ],
+    "nonlinearity_lr": 0.6466968471208929,
+    "nonlinearity_df": 3,
+    "nonlinearity_p": 0.8856638171394937
+   }
+  },
+  "B2_collection_type": {
+   "missing": 6,
+   "groups": {
+    "prospective": {
+     "patients": 175,
+     "deaths": 35,
+     "median_followup_years": 1.73,
+     "km_S3": 0.62,
+     "km_S5": null,
+     "at_risk_3y": 13,
+     "at_risk_5y": 0,
+     "max_followup_years": 4.44,
+     "stage_counts": {
+      "I": 111,
+      "II": 39,
+      "III": 15,
+      "IV": 10
+     }
+    },
+    "retrospective": {
+     "patients": 210,
+     "deaths": 103,
+     "median_followup_years": 4.79,
+     "km_S3": 0.628,
+     "km_S5": 0.415,
+     "at_risk_3y": 95,
+     "at_risk_5y": 43,
+     "max_followup_years": 19.86,
+     "stage_counts": {
+      "I": 98,
+      "II": 51,
+      "III": 48,
+      "IV": 13
+     }
+    }
+   },
+   "cox_os_strata_stage": {
+    "retrospective": {
+     "hr": 0.94946,
+     "hr_lo": 0.62409,
+     "hr_hi": 1.44447,
+     "p": 0.80858
+    },
+    "age10": {
+     "hr": 1.03867,
+     "hr_lo": 0.87609,
+     "hr_hi": 1.23144,
+     "p": 0.66221
+    },
+    "male": {
+     "hr": 0.94001,
+     "hr_lo": 0.66483,
+     "hr_hi": 1.32909,
+     "p": 0.72629
+    }
+   }
+  },
+  "B3_reverse_cox": {
+   "n": 385,
+   "censored": 247,
+   "global_lr": 143.25877231589902,
+   "global_df": 16,
+   "global_p": 1.6554594949348688e-22,
+   "table": {
+    "age10": {
+     "hr": 1.06724,
+     "hr_lo": 0.92607,
+     "hr_hi": 1.22992,
+     "p": 0.3687
+    },
+    "male": {
+     "hr": 0.99549,
+     "hr_lo": 0.7628,
+     "hr_hi": 1.29917,
+     "p": 0.97348
+    },
+    "retrospective": {
+     "hr": 0.1599,
+     "hr_lo": 0.11435,
+     "hr_hi": 0.22359,
+     "p": 0.0
+    },
+    "stage_II": {
+     "hr": 0.76257,
+     "hr_lo": 0.54645,
+     "hr_hi": 1.06418,
+     "p": 0.1109
+    },
+    "stage_III": {
+     "hr": 0.97163,
+     "hr_lo": 0.64097,
+     "hr_hi": 1.47288,
+     "p": 0.89214
+    },
+    "stage_IV": {
+     "hr": 0.85314,
+     "hr_lo": 0.43759,
+     "hr_hi": 1.6633,
+     "p": 0.64101
+    },
+    "TP53_mut": {
+     "hr": 1.41207,
+     "hr_lo": 1.06861,
+     "hr_hi": 1.86593,
+     "p": 0.01524
+    },
+    "KRAS_mut": {
+     "hr": 1.17468,
+     "hr_lo": 0.87111,
+     "hr_hi": 1.58405,
+     "p": 0.29125
+    },
+    "KEAP1_mut": {
+     "hr": 0.91765,
+     "hr_lo": 0.62949,
+     "hr_hi": 1.33773,
+     "p": 0.65497
+    },
+    "CDKN2A_del": {
+     "hr": 1.34768,
+     "hr_lo": 0.92881,
+     "hr_hi": 1.95546,
+     "p": 0.11616
+    },
+    "STK11_mut": {
+     "hr": 1.32529,
+     "hr_lo": 0.85415,
+     "hr_hi": 2.05632,
+     "p": 0.20891
+    },
+    "NKX2-1_amp": {
+     "hr": 0.95414,
+     "hr_lo": 0.66799,
+     "hr_hi": 1.36287,
+     "p": 0.79637
+    },
+    "TERT_amp": {
+     "hr": 1.07063,
+     "hr_lo": 0.73606,
+     "hr_hi": 1.55727,
+     "p": 0.7211
+    },
+    "EGFR_mut": {
+     "hr": 0.93882,
+     "hr_lo": 0.60289,
+     "hr_hi": 1.46191,
+     "p": 0.77993
+    },
+    "NF1_mut": {
+     "hr": 0.77091,
+     "hr_lo": 0.50512,
+     "hr_hi": 1.17658,
+     "p": 0.22777
+    },
+    "SMARCA4_mut": {
+     "hr": 0.83961,
+     "hr_lo": 0.50352,
+     "hr_hi": 1.40002,
+     "p": 0.50278
+    }
+   }
+  },
+  "B4_events_by_collection": {
+   "group_sizes": {
+    "retrospective": 210,
+    "prospective": 175
+   },
+   "table": {
+    "TP53_mut": {
+     "overall": 0.52987,
+     "freq[retrospective]": 0.51429,
+     "freq[prospective]": 0.54857,
+     "p": 0.53892,
+     "q_bh": 0.76988
+    },
+    "KRAS_mut": {
+     "overall": 0.29351,
+     "freq[retrospective]": 0.27619,
+     "freq[prospective]": 0.31429,
+     "p": 0.43294,
+     "q_bh": 0.72157
+    },
+    "KEAP1_mut": {
+     "overall": 0.17403,
+     "freq[retrospective]": 0.20952,
+     "freq[prospective]": 0.13143,
+     "p": 0.05823,
+     "q_bh": 0.29116
+    },
+    "CDKN2A_del": {
+     "overall": 0.16883,
+     "freq[retrospective]": 0.22857,
+     "freq[prospective]": 0.09714,
+     "p": 0.0006,
+     "q_bh": 0.00598
+    },
+    "STK11_mut": {
+     "overall": 0.13506,
+     "freq[retrospective]": 0.15238,
+     "freq[prospective]": 0.11429,
+     "p": 0.29773,
+     "q_bh": 0.59545
+    },
+    "NKX2-1_amp": {
+     "overall": 0.13506,
+     "freq[retrospective]": 0.11429,
+     "freq[prospective]": 0.16,
+     "p": 0.23103,
+     "q_bh": 0.59545
+    },
+    "TERT_amp": {
+     "overall": 0.13247,
+     "freq[retrospective]": 0.13333,
+     "freq[prospective]": 0.13143,
+     "p": 1.0,
+     "q_bh": 1.0
+    },
+    "EGFR_mut": {
+     "overall": 0.12727,
+     "freq[retrospective]": 0.10952,
+     "freq[prospective]": 0.14857,
+     "p": 0.28376,
+     "q_bh": 0.59545
+    },
+    "NF1_mut": {
+     "overall": 0.11169,
+     "freq[retrospective]": 0.11905,
+     "freq[prospective]": 0.10286,
+     "p": 0.63063,
+     "q_bh": 0.78828
+    },
+    "SMARCA4_mut": {
+     "overall": 0.08831,
+     "freq[retrospective]": 0.09048,
+     "freq[prospective]": 0.08571,
+     "p": 1.0,
+     "q_bh": 1.0
+    }
+   },
+   "or_retrospective_adjusted_stage_age": {
+    "TP53_mut": {
+     "or": 0.86557,
+     "or_lo": 0.57076,
+     "or_hi": 1.31265,
+     "p": 0.49683,
+     "q_bh": 0.62103
+    },
+    "KRAS_mut": {
+     "or": 0.7901,
+     "or_lo": 0.5027,
+     "or_hi": 1.24182,
+     "p": 0.30716,
+     "q_bh": 0.51194
+    },
+    "KEAP1_mut": {
+     "or": 1.63606,
+     "or_lo": 0.92596,
+     "or_hi": 2.89073,
+     "p": 0.09006,
+     "q_bh": 0.29682
+    },
+    "CDKN2A_del": {
+     "or": 2.70825,
+     "or_lo": 1.47544,
+     "or_hi": 4.97115,
+     "p": 0.0013,
+     "q_bh": 0.01304
+    },
+    "STK11_mut": {
+     "or": 1.37848,
+     "or_lo": 0.74681,
+     "or_hi": 2.54443,
+     "p": 0.3047,
+     "q_bh": 0.51194
+    },
+    "NKX2-1_amp": {
+     "or": 0.61606,
+     "or_lo": 0.33522,
+     "or_hi": 1.13218,
+     "p": 0.11873,
+     "q_bh": 0.29682
+    },
+    "TERT_amp": {
+     "or": 1.09392,
+     "or_lo": 0.59691,
+     "or_hi": 2.00475,
+     "p": 0.77147,
+     "q_bh": 0.85719
+    },
+    "EGFR_mut": {
+     "or": 0.6047,
+     "or_lo": 0.32325,
+     "or_hi": 1.13118,
+     "p": 0.11544,
+     "q_bh": 0.29682
+    },
+    "NF1_mut": {
+     "or": 1.32167,
+     "or_lo": 0.68513,
+     "or_hi": 2.54958,
+     "p": 0.40543,
+     "q_bh": 0.57919
+    },
+    "SMARCA4_mut": {
+     "or": 1.03578,
+     "or_lo": 0.49608,
+     "or_hi": 2.16262,
+     "p": 0.92544,
+     "q_bh": 0.92544
+    }
+   }
+  },
+  "B4_events_by_site": {
+   "group_sizes": {
+    "other": 80,
+    "International Genomics Consortium": 66,
+    "Christiana Healthcare": 35,
+    "Asterand": 32,
+    "Prince Charles Hospital": 29,
+    "University of Pittsburgh": 28,
+    "Johns Hopkins": 23,
+    "Indivumed": 22,
+    "Washington University - NYU": 20,
+    "Thoraxklinik at University Hospital Heidelberg": 16,
+    "Washington University - Mayo Clinic": 14,
+    "Washington University - Cleveland Clinic": 13,
+    "ABS - IUPUI": 13
+   },
+   "table": {
+    "TP53_mut": {
+     "overall": 0.52174,
+     "freq[other]": 0.475,
+     "freq[International Genomics Consortium]": 0.59091,
+     "freq[Christiana Healthcare]": 0.62857,
+     "freq[Asterand]": 0.53125,
+     "freq[Prince Charles Hospital]": 0.48276,
+     "freq[University of Pittsburgh]": 0.64286,
+     "freq[Johns Hopkins]": 0.47826,
+     "freq[Indivumed]": 0.5,
+     "freq[Washington University - NYU]": 0.4,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.5625,
+     "freq[Washington University - Mayo Clinic]": 0.35714,
+     "freq[Washington University - Cleveland Clinic]": 0.53846,
+     "freq[ABS - IUPUI]": 0.38462,
+     "p": 0.68503,
+     "q_bh": 0.90728
+    },
+    "KRAS_mut": {
+     "overall": 0.29668,
+     "freq[other]": 0.35,
+     "freq[International Genomics Consortium]": 0.36364,
+     "freq[Christiana Healthcare]": 0.14286,
+     "freq[Asterand]": 0.28125,
+     "freq[Prince Charles Hospital]": 0.27586,
+     "freq[University of Pittsburgh]": 0.21429,
+     "freq[Johns Hopkins]": 0.21739,
+     "freq[Indivumed]": 0.31818,
+     "freq[Washington University - NYU]": 0.35,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.1875,
+     "freq[Washington University - Mayo Clinic]": 0.5,
+     "freq[Washington University - Cleveland Clinic]": 0.38462,
+     "freq[ABS - IUPUI]": 0.15385,
+     "p": 0.30777,
+     "q_bh": 0.71093
+    },
+    "KEAP1_mut": {
+     "overall": 0.17647,
+     "freq[other]": 0.1625,
+     "freq[International Genomics Consortium]": 0.19697,
+     "freq[Christiana Healthcare]": 0.17143,
+     "freq[Asterand]": 0.09375,
+     "freq[Prince Charles Hospital]": 0.27586,
+     "freq[University of Pittsburgh]": 0.14286,
+     "freq[Johns Hopkins]": 0.43478,
+     "freq[Indivumed]": 0.04545,
+     "freq[Washington University - NYU]": 0.1,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.1875,
+     "freq[Washington University - Mayo Clinic]": 0.21429,
+     "freq[Washington University - Cleveland Clinic]": 0.07692,
+     "freq[ABS - IUPUI]": 0.15385,
+     "p": 0.08449,
+     "q_bh": 0.71093
+    },
+    "CDKN2A_del": {
+     "overall": 0.1688,
+     "freq[other]": 0.1875,
+     "freq[International Genomics Consortium]": 0.09091,
+     "freq[Christiana Healthcare]": 0.08571,
+     "freq[Asterand]": 0.15625,
+     "freq[Prince Charles Hospital]": 0.27586,
+     "freq[University of Pittsburgh]": 0.10714,
+     "freq[Johns Hopkins]": 0.21739,
+     "freq[Indivumed]": 0.22727,
+     "freq[Washington University - NYU]": 0.2,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.25,
+     "freq[Washington University - Mayo Clinic]": 0.28571,
+     "freq[Washington University - Cleveland Clinic]": 0.23077,
+     "freq[ABS - IUPUI]": 0.07692,
+     "p": 0.42656,
+     "q_bh": 0.71093
+    },
+    "STK11_mut": {
+     "overall": 0.14066,
+     "freq[other]": 0.1875,
+     "freq[International Genomics Consortium]": 0.13636,
+     "freq[Christiana Healthcare]": 0.11429,
+     "freq[Asterand]": 0.125,
+     "freq[Prince Charles Hospital]": 0.27586,
+     "freq[University of Pittsburgh]": 0.07143,
+     "freq[Johns Hopkins]": 0.08696,
+     "freq[Indivumed]": 0.22727,
+     "freq[Washington University - NYU]": 0.05,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.1875,
+     "freq[Washington University - Mayo Clinic]": 0.07143,
+     "freq[Washington University - Cleveland Clinic]": 0.07692,
+     "freq[ABS - IUPUI]": 0.0,
+     "p": 0.30397,
+     "q_bh": 0.71093
+    },
+    "NKX2-1_amp": {
+     "overall": 0.13299,
+     "freq[other]": 0.1125,
+     "freq[International Genomics Consortium]": 0.13636,
+     "freq[Christiana Healthcare]": 0.2,
+     "freq[Asterand]": 0.15625,
+     "freq[Prince Charles Hospital]": 0.17241,
+     "freq[University of Pittsburgh]": 0.03571,
+     "freq[Johns Hopkins]": 0.08696,
+     "freq[Indivumed]": 0.13636,
+     "freq[Washington University - NYU]": 0.15,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.0625,
+     "freq[Washington University - Mayo Clinic]": 0.28571,
+     "freq[Washington University - Cleveland Clinic]": 0.07692,
+     "freq[ABS - IUPUI]": 0.15385,
+     "p": 0.72583,
+     "q_bh": 0.90728
+    },
+    "TERT_amp": {
+     "overall": 0.13299,
+     "freq[other]": 0.1375,
+     "freq[International Genomics Consortium]": 0.12121,
+     "freq[Christiana Healthcare]": 0.14286,
+     "freq[Asterand]": 0.15625,
+     "freq[Prince Charles Hospital]": 0.03448,
+     "freq[University of Pittsburgh]": 0.21429,
+     "freq[Johns Hopkins]": 0.08696,
+     "freq[Indivumed]": 0.04545,
+     "freq[Washington University - NYU]": 0.15,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.1875,
+     "freq[Washington University - Mayo Clinic]": 0.21429,
+     "freq[Washington University - Cleveland Clinic]": 0.15385,
+     "freq[ABS - IUPUI]": 0.15385,
+     "p": 0.83082,
+     "q_bh": 0.92313
+    },
+    "EGFR_mut": {
+     "overall": 0.12532,
+     "freq[other]": 0.0875,
+     "freq[International Genomics Consortium]": 0.13636,
+     "freq[Christiana Healthcare]": 0.05714,
+     "freq[Asterand]": 0.1875,
+     "freq[Prince Charles Hospital]": 0.10345,
+     "freq[University of Pittsburgh]": 0.14286,
+     "freq[Johns Hopkins]": 0.08696,
+     "freq[Indivumed]": 0.04545,
+     "freq[Washington University - NYU]": 0.3,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.1875,
+     "freq[Washington University - Mayo Clinic]": 0.21429,
+     "freq[Washington University - Cleveland Clinic]": 0.15385,
+     "freq[ABS - IUPUI]": 0.07692,
+     "p": 0.36726,
+     "q_bh": 0.71093
+    },
+    "NF1_mut": {
+     "overall": 0.11253,
+     "freq[other]": 0.0625,
+     "freq[International Genomics Consortium]": 0.10606,
+     "freq[Christiana Healthcare]": 0.17143,
+     "freq[Asterand]": 0.09375,
+     "freq[Prince Charles Hospital]": 0.13793,
+     "freq[University of Pittsburgh]": 0.17857,
+     "freq[Johns Hopkins]": 0.17391,
+     "freq[Indivumed]": 0.04545,
+     "freq[Washington University - NYU]": 0.1,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.0625,
+     "freq[Washington University - Mayo Clinic]": 0.07143,
+     "freq[Washington University - Cleveland Clinic]": 0.30769,
+     "freq[ABS - IUPUI]": 0.07692,
+     "p": 0.40756,
+     "q_bh": 0.71093
+    },
+    "SMARCA4_mut": {
+     "overall": 0.08951,
+     "freq[other]": 0.075,
+     "freq[International Genomics Consortium]": 0.10606,
+     "freq[Christiana Healthcare]": 0.08571,
+     "freq[Asterand]": 0.09375,
+     "freq[Prince Charles Hospital]": 0.10345,
+     "freq[University of Pittsburgh]": 0.10714,
+     "freq[Johns Hopkins]": 0.13043,
+     "freq[Indivumed]": 0.04545,
+     "freq[Washington University - NYU]": 0.1,
+     "freq[Thoraxklinik at University Hospital Heidelberg]": 0.0625,
+     "freq[Washington University - Mayo Clinic]": 0.07143,
+     "freq[Washington University - Cleveland Clinic]": 0.15385,
+     "freq[ABS - IUPUI]": 0.0,
+     "p": 0.9886,
+     "q_bh": 0.9886
+    }
+   }
+  }
+ },
+ "metabric_er_pos": {
+  "H_hazard_over_time": {
+   "OS": {
+    "by_year": [
+     {
+      "piece": 0,
+      "start": 0.0,
+      "stop": 1.0,
+      "at_risk": 1444,
+      "deaths": 14,
+      "person_years": 1430.08611,
+      "rate": 0.00979,
+      "rate_lo": 0.00535,
+      "rate_hi": 0.01643
+     },
+     {
+      "piece": 1,
+      "start": 1.0,
+      "stop": 2.0,
+      "at_risk": 1420,
+      "deaths": 45,
+      "person_years": 1395.13611,
+      "rate": 0.03225,
+      "rate_lo": 0.02353,
+      "rate_hi": 0.04316
+     },
+     {
+      "piece": 2,
+      "start": 2.0,
+      "stop": 3.0,
+      "at_risk": 1366,
+      "deaths": 55,
+      "person_years": 1336.10556,
+      "rate": 0.04116,
+      "rate_lo": 0.03101,
+      "rate_hi": 0.05358
+     },
+     {
+      "piece": 3,
+      "start": 3.0,
+      "stop": 4.0,
+      "at_risk": 1305,
+      "deaths": 73,
+      "person_years": 1266.78889,
+      "rate": 0.05763,
+      "rate_lo": 0.04517,
+      "rate_hi": 0.07246
+     },
+     {
+      "piece": 4,
+      "start": 4.0,
+      "stop": 5.0,
+      "at_risk": 1225,
+      "deaths": 65,
+      "person_years": 1186.11667,
+      "rate": 0.0548,
+      "rate_lo": 0.04229,
+      "rate_hi": 0.06985
+     }
+    ],
+    "trend_unadjusted": {
+     "hr_per_year": 1.3706081256146887,
+     "ci95": [
+      1.2504851484227437,
+      1.5022702479677392
+     ],
+     "p_value": 1.6229618343329722e-11,
+     "deaths": 252,
+     "person_years": 6614.233333333334,
+     "adjusted_for": [],
+     "nonlinearity_lr": 15.450925904954147,
+     "nonlinearity_df": 3,
+     "nonlinearity_p": 0.0014691704315670108
+    },
+    "trend_adjusted": {
+     "hr_per_year": 1.4069776566502261,
+     "ci95": [
+      1.2832013853104347,
+      1.5426932584194928
+     ],
+     "p_value": 3.666795996301955e-13,
+     "deaths": 252,
+     "person_years": 6614.233333333334,
+     "adjusted_for": [
+      "age10",
+      "npi_moderate",
+      "npi_poor"
+     ],
+     "nonlinearity_lr": 14.916224486704323,
+     "nonlinearity_df": 3,
+     "nonlinearity_p": 0.0018896585913468372
+    }
+   },
+   "DSS": {
+    "by_year": [
+     {
+      "piece": 0,
+      "start": 0.0,
+      "stop": 1.0,
+      "at_risk": 1444,
+      "deaths": 10,
+      "person_years": 1430.08611,
+      "rate": 0.00699,
+      "rate_lo": 0.00335,
+      "rate_hi": 0.01286
+     },
+     {
+      "piece": 1,
+      "start": 1.0,
+      "stop": 2.0,
+      "at_risk": 1420,
+      "deaths": 35,
+      "person_years": 1395.13611,
+      "rate": 0.02509,
+      "rate_lo": 0.01747,
+      "rate_hi": 0.03489
+     },
+     {
+      "piece": 2,
+      "start": 2.0,
+      "stop": 3.0,
+      "at_risk": 1366,
+      "deaths": 35,
+      "person_years": 1336.10556,
+      "rate": 0.0262,
+      "rate_lo": 0.01825,
+      "rate_hi": 0.03643
+     },
+     {
+      "piece": 3,
+      "start": 3.0,
+      "stop": 4.0,
+      "at_risk": 1305,
+      "deaths": 51,
+      "person_years": 1266.78889,
+      "rate": 0.04026,
+      "rate_lo": 0.02998,
+      "rate_hi": 0.05293
+     },
+     {
+      "piece": 4,
+      "start": 4.0,
+      "stop": 5.0,
+      "at_risk": 1225,
+      "deaths": 48,
+      "person_years": 1186.11667,
+      "rate": 0.04047,
+      "rate_lo": 0.02984,
+      "rate_hi": 0.05365
+     }
+    ],
+    "trend_unadjusted": {
+     "hr_per_year": 1.3691672002004305,
+     "ci95": [
+      1.2280273930810408,
+      1.5265285063400655
+     ],
+     "p_value": 1.50931629826747e-08,
+     "deaths": 179,
+     "person_years": 6614.233333333334,
+     "adjusted_for": [],
+     "nonlinearity_lr": 10.826853529261143,
+     "nonlinearity_df": 3,
+     "nonlinearity_p": 0.012699952811195094
+    },
+    "trend_adjusted": {
+     "hr_per_year": 1.4028656338653678,
+     "ci95": [
+      1.257806933281344,
+      1.5646534731258905
+     ],
+     "p_value": 1.2111107993073343e-09,
+     "deaths": 179,
+     "person_years": 6614.233333333334,
+     "adjusted_for": [
+      "age10",
+      "npi_moderate",
+      "npi_poor"
+     ],
+     "nonlinearity_lr": 10.576924932038082,
+     "nonlinearity_df": 3,
+     "nonlinearity_p": 0.01424804849777618
+    }
+   }
+  },
+  "patients": 1444,
+  "deaths": 847,
+  "events": [
+   "PIK3CA_mut",
+   "MYC_amp",
+   "TP53_mut",
+   "CCND1_amp",
+   "ZNF703_amp",
+   "GATA3_mut",
+   "FGFR1_amp",
+   "KMT2C_mut",
+   "MAP3K1_mut",
+   "ERBB2_amp"
+  ],
+  "B1_time_origin": {
+   "note": "METABRIC gives survival from diagnosis in months without dates; time origin and the biopsy-to-treatment gap cannot be checked."
+  },
+  "B3_reverse_cox": {
+   "n": 1444,
+   "censored": 597,
+   "global_lr": 420.6814745764459,
+   "global_df": 17,
+   "global_p": 8.721670784355056e-79,
+   "table": {
+    "age10": {
+     "hr": 0.92959,
+     "hr_lo": 0.86386,
+     "hr_hi": 1.00032,
+     "p": 0.05101
+    },
+    "npi_moderate": {
+     "hr": 0.86091,
+     "hr_lo": 0.71971,
+     "hr_hi": 1.02981,
+     "p": 0.10129
+    },
+    "npi_poor": {
+     "hr": 0.75127,
+     "hr_lo": 0.48441,
+     "hr_hi": 1.16515,
+     "p": 0.2015
+    },
+    "cohort_2": {
+     "hr": 0.12642,
+     "hr_lo": 0.09687,
+     "hr_hi": 0.165,
+     "p": 0.0
+    },
+    "cohort_3": {
+     "hr": 0.12989,
+     "hr_lo": 0.10286,
+     "hr_hi": 0.164,
+     "p": 0.0
+    },
+    "cohort_4": {
+     "hr": 0.66741,
+     "hr_lo": 0.5159,
+     "hr_hi": 0.86343,
+     "p": 0.00209
+    },
+    "cohort_5": {
+     "hr": 0.14703,
+     "hr_lo": 0.09992,
+     "hr_hi": 0.21635,
+     "p": 0.0
+    },
+    "PIK3CA_mut": {
+     "hr": 1.01907,
+     "hr_lo": 0.85682,
+     "hr_hi": 1.21204,
+     "p": 0.83091
+    },
+    "MYC_amp": {
+     "hr": 1.09407,
+     "hr_lo": 0.86751,
+     "hr_hi": 1.3798,
+     "p": 0.44759
+    },
+    "TP53_mut": {
+     "hr": 0.87083,
+     "hr_lo": 0.68688,
+     "hr_hi": 1.10404,
+     "p": 0.25327
+    },
+    "CCND1_amp": {
+     "hr": 0.92856,
+     "hr_lo": 0.73786,
+     "hr_hi": 1.16856,
+     "p": 0.52745
+    },
+    "ZNF703_amp": {
+     "hr": 1.22028,
+     "hr_lo": 0.78741,
+     "hr_hi": 1.89114,
+     "p": 0.37311
+    },
+    "GATA3_mut": {
+     "hr": 1.0522,
+     "hr_lo": 0.85307,
+     "hr_hi": 1.29781,
+     "p": 0.63452
+    },
+    "FGFR1_amp": {
+     "hr": 0.69812,
+     "hr_lo": 0.43753,
+     "hr_hi": 1.11391,
+     "p": 0.13169
+    },
+    "KMT2C_mut": {
+     "hr": 1.10762,
+     "hr_lo": 0.85169,
+     "hr_hi": 1.44045,
+     "p": 0.44577
+    },
+    "MAP3K1_mut": {
+     "hr": 0.64624,
+     "hr_lo": 0.49286,
+     "hr_hi": 0.84735,
+     "p": 0.00159
+    },
+    "ERBB2_amp": {
+     "hr": 1.4688,
+     "hr_lo": 1.10016,
+     "hr_hi": 1.96097,
+     "p": 0.00912
+    }
+   }
+  },
+  "B4_events_by_cohort": {
+   "group_sizes": {
+    "3": 555,
+    "1": 390,
+    "2": 204,
+    "4": 172,
+    "5": 123
+   },
+   "table": {
+    "PIK3CA_mut": {
+     "overall": 0.46745,
+     "freq[3]": 0.48288,
+     "freq[1]": 0.44615,
+     "freq[2]": 0.45588,
+     "freq[4]": 0.46512,
+     "freq[5]": 0.4878,
+     "p": 0.81752,
+     "q_bh": 0.9718
+    },
+    "MYC_amp": {
+     "overall": 0.22576,
+     "freq[3]": 0.21081,
+     "freq[1]": 0.24872,
+     "freq[2]": 0.17157,
+     "freq[4]": 0.25581,
+     "freq[5]": 0.26829,
+     "p": 0.10949,
+     "q_bh": 0.36763
+    },
+    "TP53_mut": {
+     "overall": 0.21884,
+     "freq[3]": 0.19279,
+     "freq[1]": 0.21538,
+     "freq[2]": 0.23529,
+     "freq[4]": 0.23256,
+     "freq[5]": 0.30081,
+     "p": 0.11029,
+     "q_bh": 0.36763
+    },
+    "CCND1_amp": {
+     "overall": 0.19945,
+     "freq[3]": 0.20541,
+     "freq[1]": 0.18462,
+     "freq[2]": 0.2451,
+     "freq[4]": 0.15116,
+     "freq[5]": 0.21138,
+     "p": 0.20078,
+     "q_bh": 0.41616
+    },
+    "ZNF703_amp": {
+     "overall": 0.16413,
+     "freq[3]": 0.15856,
+     "freq[1]": 0.17436,
+     "freq[2]": 0.15686,
+     "freq[4]": 0.16279,
+     "freq[5]": 0.17073,
+     "p": 0.9718,
+     "q_bh": 0.9718
+    },
+    "GATA3_mut": {
+     "overall": 0.15097,
+     "freq[3]": 0.15495,
+     "freq[1]": 0.1359,
+     "freq[2]": 0.17647,
+     "freq[4]": 0.12209,
+     "freq[5]": 0.17886,
+     "p": 0.45715,
+     "q_bh": 0.76192
+    },
+    "FGFR1_amp": {
+     "overall": 0.14681,
+     "freq[3]": 0.13874,
+     "freq[1]": 0.14615,
+     "freq[2]": 0.14706,
+     "freq[4]": 0.15698,
+     "freq[5]": 0.17073,
+     "p": 0.91121,
+     "q_bh": 0.9718
+    },
+    "KMT2C_mut": {
+     "overall": 0.12881,
+     "freq[3]": 0.15495,
+     "freq[1]": 0.08974,
+     "freq[2]": 0.07353,
+     "freq[4]": 0.15698,
+     "freq[5]": 0.18699,
+     "p": 0.0008,
+     "q_bh": 0.008
+    },
+    "MAP3K1_mut": {
+     "overall": 0.11981,
+     "freq[3]": 0.11892,
+     "freq[1]": 0.09231,
+     "freq[2]": 0.13235,
+     "freq[4]": 0.13953,
+     "freq[5]": 0.1626,
+     "p": 0.20808,
+     "q_bh": 0.41616
+    },
+    "ERBB2_amp": {
+     "overall": 0.10457,
+     "freq[3]": 0.0991,
+     "freq[1]": 0.10256,
+     "freq[2]": 0.13235,
+     "freq[4]": 0.09302,
+     "freq[5]": 0.10569,
+     "p": 0.71773,
+     "q_bh": 0.9718
+    }
+   }
+  },
+  "followup_by_cohort": {
+   "1": {
+    "patients": 390,
+    "deaths": 159,
+    "median_followup_years": 10.87
+   },
+   "2": {
+    "patients": 204,
+    "deaths": 101,
+    "median_followup_years": 21.0
+   },
+   "3": {
+    "patients": 555,
+    "deaths": 408,
+    "median_followup_years": 18.78
+   },
+   "4": {
+    "patients": 172,
+    "deaths": 90,
+    "median_followup_years": 12.34
+   },
+   "5": {
+    "patients": 123,
+    "deaths": 89,
+    "median_followup_years": 19.07
+   }
+  }
+ }
+}

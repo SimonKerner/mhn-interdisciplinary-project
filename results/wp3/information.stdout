@@ -1,0 +1,10 @@
+information: 2 cohorts to fit (2 done), 1 workers
+  tcga_luad kappa 0.25, N 10000: gain 15.57, per patient 1.56e-03 (37.1 min)
+  tcga_luad kappa 0.5, N 10000: gain 27.45, per patient 2.75e-03 (35.3 min)
+=== information done Thu 05:44
+information: 4 cohorts to fit (7 done), 2 workers
+  tcga_luad kappa 0.05, N 10000: gain 7.37, per patient 7.37e-04 (18.3 min)
+  tcga_luad kappa 0.05, N 10000: gain 5.77, per patient 5.77e-04 (20.3 min)
+  tcga_luad kappa 0.1, N 10000: gain 6.05, per patient 6.05e-04 (23.4 min)
+  tcga_luad kappa 0.1, N 10000: gain 13.82, per patient 1.38e-03 (22.9 min)
+=== information reps done Thu 06:27

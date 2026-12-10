@@ -1,0 +1,7 @@
+pilot: 6 replicates to run (0 already done), 6 workers; progress in results/wp3/pilot.log
+  [1/6] pilot|tcga_luad|N=391|kappa=0.5|frailty=0|oracle=0 rep 2: kappa-hat 0.948, p 0.105, 15.8 min (elapsed 16 min, ETA 79 min)
+  [2/6] pilot|tcga_luad|N=391|kappa=0.5|frailty=0|oracle=0 rep 1: kappa-hat 2.000, p 0.0058, 16.1 min (elapsed 16 min, ETA 32 min)
+  [3/6] pilot|tcga_luad|N=391|kappa=0|frailty=0|oracle=0 rep 1: kappa-hat 1.665, p 0.103, 19.1 min (elapsed 19 min, ETA 19 min)
+  [4/6] pilot|tcga_luad|N=391|kappa=0|frailty=0|oracle=0 rep 2: kappa-hat 0.000, p 1, 19.2 min (elapsed 19 min, ETA 10 min)
+  [5/6] pilot|tcga_luad|N=391|kappa=0|frailty=0|oracle=0 rep 0: kappa-hat 1.306, p 0.019, 20.3 min (elapsed 20 min, ETA 4 min)
+  [6/6] pilot|tcga_luad|N=391|kappa=0.5|frailty=0|oracle=0 rep 0: kappa-hat 1.491, p 0.0316, 20.8 min (elapsed 21 min, ETA 0 min)
