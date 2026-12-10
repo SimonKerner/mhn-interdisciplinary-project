@@ -19,7 +19,7 @@ implementing it.
 | WP2 | kappa bounds, several starts, grid + profile | `fit_survival`, `profile_kappa`, `profile_interval`, `kappa_lr_test` | done |
 | G2 | A1, A2, A3, A5, B1, B2 | `tests/` | **all pass** (see below) |
 | WP3 | Simulation with known truth, censoring from reverse KM, frailty | `smhn/simulate.py` | engine done |
-| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec; null, score, power, oracle, power_2000 done (finding 8); oracle_2000, frailty_2000, power_large, prediction and information done 10 Dec (finding 10); metabric pending |
+| WP3 | Simulation study: calibrated truths, replicates, summaries | `smhn/study.py`, `scripts/wp3_simulation.py`, `configs/simulation.toml` | driver done 9 Dec; null, score, power, oracle, power_2000 done (finding 8); oracle_2000, frailty_2000, power_large, prediction and information done 10 Dec (finding 10); metabric done 10 Dec, metabric_oracle running |
 | WP4 | Model ladder, metrics, paired bootstrap | `smhn/baselines.py`, `smhn/metrics.py` | models and metrics done (stratified Cox prediction order fixed 9 Dec, risk = 1 - S(tau)); calibration, time-dependent AUC, CV driver and bootstrap next |
 | WP5 | Tests, pinned environment, CI | `tests/`, `requirements-lock.txt`, `.github/workflows/tests.yml` | done |
 
@@ -422,6 +422,30 @@ implementing it.
         against 1.9. Its value at kappa = 0.05 (gain 1.5) is within the noise of one cohort.
       - *Cost.* METABRIC fits cost about 4.5 times as much per patient: 40 min per fit at N = 5,000, against
         18 min at N = 10,000 in LUAD.
+    - *metabric (METABRIC ER+ truth at its real size: N = 1,444, about 840-930 deaths, follow-up up to 25
+      years; kappa 0 and 0.1, 20 cohorts each; 35-45 min per replicate alone, 44 and 106 min on 6 workers,
+      9 h in all).*
+      - *Null.* The LR test rejects 0 of 20, the score test 0. kappa-hat is at 0 in 50 % (theory 50 %), and the
+        95th percentile of LR is 1.8. Unlike LUAD (valid from about 1,000), the test holds its size at the
+        real METABRIC size.
+      - *Power at kappa = 0.1.* The LR test rejects in 10 of 20 (50 %, MC SE 11 %; 55 % at the empirical
+        critical value; AUC 0.84). The score test rejects in none (AUC 0.76). The information run predicted
+        about 70 %. Its single METABRIC cohort was optimistic: the mean gain at the true kappa here is 1.2 LR
+        units, 8.6e-4 per patient, against 3.5e-3.
+      - *kappa-hat splits in two.* 10 cohorts give 0.07-0.39, and 9 of them reject kappa = 0. The other 10
+        give 0-0.035, and in 5 of those the data reject the true kappa = 0.1 (LR at the truth 5.3-10.3), so
+        coverage is 15 of 20 (75 %; P(<= 15 | 95 %) = 0.003). All misses lie below the truth. Both starts of
+        the fit at the truth agree to 0.01 in every cohort, so these are not optimizer misses. The mean of
+        kappa-hat is 0.099 (median 0.077), never at the bound 2.
+      - *Likely cause: stage 1.* The METABRIC network is estimated far worse than LUAD's: the largest |error|
+        of log Theta has a median of 2.9-3.2, against 0.7-0.8 in power_large and power_2000 (lambda = 1/N =
+        0.0007, below the CV choice 0.002, near where `mhn`'s fold fits nearly diverge; finding 8). The
+        misses have larger errors (median 3.1 against 2.8), but not significantly so with this crude
+        summary (Mann-Whitney p = 0.2). A wrong network sets a wrong direction for the fading, and the data
+        then reject kappa > 0 along it. Being checked: metabric_oracle (true network, the same 20 kappa = 0.1
+        cohorts, paired).
+      - *beta.* At kappa = 0.1 the free fit's beta has twice the RMSE of the kappa = 0 fit (0.25 against
+        0.12; biases of both at most 0.19, FGFR1_amp). Report beta from the kappa = 0 fit in METABRIC too.
     - *What kappa means.* Its unit is MHN time units per year since diagnosis. MHN time is fixed by the
       oMHN, whose observation (diagnosis) event has base rate 1. One MHN time unit is therefore about the
       length of a tumour's history before diagnosis (modulated by the observation effects), and 1 / kappa is
@@ -452,8 +476,9 @@ implementing it.
           There the sMHN is in effect a PH model with genotype covariates, and kappa is a sensitivity parameter.
         - From about 1,000 patients, the LR test holds its size and beta from the free fit is unbiased.
         - From 2,000, kappa = 0.25 is detected in 85 %.
-        - Plausible kappa (0.05-0.1) needs about 5,600-10,000 LUAD patients, or about 1,500-2,000 with
-          METABRIC's follow-up.
+        - Plausible kappa (0.05-0.1) needs about 5,600-10,000 LUAD patients. METABRIC, at its real size
+          (1,444) and with its long follow-up, already holds the size and detects kappa = 0.1 in 50 % with
+          the estimated network; half its cohorts put kappa-hat near 0 (stage 1 suspected).
       - *Against Cox.* The sMHN loses nothing in prediction: in simulation, IBS and C are equal and it lies
         slightly closer to the true curves. It is directly comparable: same predictors, same
         S(t | x, z, stratum), same metrics. It can gain only where kappa is identified. Two things Cox cannot
@@ -465,8 +490,10 @@ implementing it.
       1. TCGA-LUAD: report the kappa = 0 fit, with kappa as a sensitivity analysis at fixed values (0.05,
          0.1, 0.25), not as a tested parameter.
       2. METABRIC ER+ (1,444 patients, up to 25 years of follow-up) is the one cohort at hand where plausible
-         kappa may be detectable. The metabric study, changed to kappa 0 and 0.1, checks this before any
-         real fit. The real fit needs the background hazard (finding 9, 3.6) or the disease-specific endpoint.
+         kappa is detectable: in the metabric study the test holds its size and finds kappa = 0.1 in 50 %.
+         Before the real fit: fix the stage-1 network's quality (metabric_oracle says how much it costs; a
+         larger stage-1 lambda, or the network from a larger genotype-only breast cohort such as AACR GENIE),
+         and the background hazard (finding 9, 3.6) or the disease-specific endpoint.
       3. Larger cohorts: MSK-CHORD (`msk_chord_2024` on the cBioPortal datahub; about 25,000 patients of five
          cancer types, panel genotypes, overall survival) would give the size. Its patients are sequenced
          after diagnosis, so it needs delayed entry (review 3.7).
@@ -491,8 +518,9 @@ implementing it.
    its size and detects kappa = 0.25 in 85 %, but the interval covers in only 80 %). Done 10 Dec (finding
    10): oracle_2000 (90 % coverage with the true network: stage-1 error is part of the undercoverage),
    frailty_2000 (a frailty does not fake kappa), power_large (N = 1,000: size holds, 45 % power at 0.25),
-   prediction (ties Cox) and information (N for 80 % power). Next: metabric (kappa 0 and 0.1; keep the
-   existing METABRIC truth; cost measured with one replicate per arm first). constant_baseline low priority.
+   prediction (ties Cox), information (N for 80 % power) and metabric (N = 1,444: size holds, 50 % power at
+   kappa = 0.1, coverage 75 %). Running: metabric_oracle (is METABRIC's undercoverage stage-1 error?).
+   constant_baseline low priority.
 5. Improving the kappa test and estimate (finding 8), in this order:
    - keep the LR test and calibrate it by a parametric bootstrap from the kappa = 0 fit for each real
      cohort (B = 200 kappa = 0 and free fits, about 3 h at N = 500 on 6 workers). The score test holds its

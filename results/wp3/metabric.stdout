@@ -32,3 +32,13 @@ metabric: 38 replicates to run (2 already done), 6 workers; progress in results/
   [27/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 7: kappa-hat 0.003, p 0.348, score p 0.313, 158.8 min (elapsed 368 min, ETA 150 min)
   [28/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 10: kappa-hat 0.176, p 0.049, score p 0.525, 117.6 min (elapsed 399 min, ETA 143 min)
   [29/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 11: kappa-hat 0.035, p 0.134, score p 0.239, 104.4 min (elapsed 401 min, ETA 124 min)
+  [30/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 12: kappa-hat 0.114, p 0.00584, score p 0.124, 96.3 min (elapsed 435 min, ETA 116 min)
+  [31/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 8: kappa-hat 0.007, p 0.256, score p 0.276, 193.4 min (elapsed 440 min, ETA 99 min)
+  [32/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 13: kappa-hat 0.114, p 0.00634, score p 0.0558, 127.2 min (elapsed 481 min, ETA 90 min)
+  [33/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 14: kappa-hat 0.018, p 0.0712, score p 0.215, 117.3 min (elapsed 485 min, ETA 73 min)
+  [34/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 16: kappa-hat 0.013, p 0.197, score p 0.19, 91.8 min (elapsed 493 min, ETA 58 min)
+  [35/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 17: kappa-hat 0.001, p 0.463, score p 0.458, 69.7 min (elapsed 505 min, ETA 43 min)
+  [36/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 15: kappa-hat 0.074, p 0.00604, score p 0.109, 116.3 min (elapsed 515 min, ETA 29 min)
+  [37/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 19: kappa-hat 0.000, p 0.495, score p 0.711, 50.4 min (elapsed 531 min, ETA 14 min)
+  [38/38] metabric|metabric_er_pos|N=1444|kappa=0.1|frailty=0|oracle=0 rep 18: kappa-hat 0.179, p 0.00109, score p 0.0565, 94.3 min (elapsed 534 min, ETA 0 min)
+=== metabric done Thu 15:29

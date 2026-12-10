@@ -186,7 +186,7 @@ frailty_var = 0.5
 
 [study.metabric]                      # METABRIC ER+ at its real size (secondary). Follow-up to 25 years and
 truth = "metabric_er_pos"             # 847 deaths: the cost per replicate is not measured yet; run
-N = [1444]                            # with --reps 1 first. About 1-2 h estimated. kappa 0.25 -> 0.1 on 10 Dec:
+N = [1444]                            # with --reps 1 first. DONE 10 Dec (9 h on 6 workers). kappa 0.25 -> 0.1:
                                       # the information run (finding 10) puts plausible kappa (0.05-0.1) at
                                       # about 70 % power here, so 0.1 is the question for the real cohort.
 kappa = [0.0, 0.1]
@@ -215,3 +215,11 @@ kappa = [0.0]
 reps = 20
 kappa_starts = [0.1]
 frailty_var = 0.5
+
+[study.metabric_oracle]               # is METABRIC's split kappa-hat (half the kappa = 0.1 cohorts near 0, coverage
+truth = "metabric_er_pos"             # 75 %) stage-1 error? Its network error is 4 times LUAD's (max |error|
+N = [1444]                            # median 2.9 against 0.7-0.8). True network on the kappa = 0.1 cohorts of
+kappa = [0.1]                         # metabric (paired). About 5-6 h on 6 workers. Added 10 Dec (finding 10).
+reps = 20
+kappa_starts = [0.1]
+oracle_theta = true
