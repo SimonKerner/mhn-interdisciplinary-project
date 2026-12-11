@@ -30,6 +30,7 @@ likelihood for one parameter, Wald on the log scale for several).
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import time
 import zlib
@@ -47,7 +48,9 @@ KMIN, KMAX = 1e-5, 5.0
 
 
 # ----------------------------------------------------------------------------------------------- truth
+@functools.lru_cache(maxsize=1)
 def load_truth():
+    """cached per process: the cross-section of the oMHN costs about a second; the dict is never modified."""
     from smhn.crosssection import state_distribution
     from smhn.generator import state_bits
     from smhn.timed import event_generators
