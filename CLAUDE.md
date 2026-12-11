@@ -58,6 +58,10 @@ macOS python.org builds: run `Install Certificates.command` or `export SSL_CERT_
    time t" to the simulator and a pair likelihood factor `[M e^{tA}]_{y,x0}` (A the alive sub-generator,
    M per-event misclassification); check against `scripts/clock_information.py` (one exact 1-year pair at
    κ = 0.1: information 41.7) and report bias/coverage of κ for 15, 50, 150 pairs.
+   *Simulation done on branch `research/clock-identifiability`:* `smhn.timed`, `tests/test_timed.py`,
+   `scripts/clock_feasibility_study.py`, results in `results/clock/feasibility/`, write-up in
+   `docs/proof_and_feasibility_2026-12-11.md`. Any use of real dated genotypes still needs the supervisor's
+   agreement and gates G1 and G3, and is EXPLORATORY until then.
 5. **WP4** (after G3): the model ladder of roadmap §4 on the frozen folds; write tables and figures from one
    pipeline script into `results/`.
 

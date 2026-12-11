@@ -42,7 +42,9 @@ Decisions to freeze at gate G1: [`docs/analysis_plan.md`](docs/analysis_plan.md)
 Next steps in order: [`docs/roadmap_2026-12-11.md`](docs/roadmap_2026-12-11.md); instructions for running the
 work with Claude Code locally: [`CLAUDE.md`](CLAUDE.md). Why κ cannot be learned from survival data and which
 data could identify it: [`docs/clock_evidence_2026-12-11.md`](docs/clock_evidence_2026-12-11.md), reproduced by
-`python scripts/clock_information.py`.
+`python scripts/clock_information.py`. Proofs of these limits, adversarial tests of the engine, the dated-genotype
+likelihood (`smhn.timed`) and a simulation of learning κ from dated pairs:
+[`docs/proof_and_feasibility_2026-12-11.md`](docs/proof_and_feasibility_2026-12-11.md).
 
 ## Installation
 
