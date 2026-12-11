@@ -1,7 +1,8 @@
 """Can the clock be learned once dated repeat genotypes are available? A simulation study (11 Dec 2026).
 
     python scripts/clock_feasibility_study.py run <arm> [--reps R] [--workers W]
-    python scripts/clock_feasibility_study.py summary
+    python scripts/clock_feasibility_study.py summary      # summary.csv
+    python scripts/clock_feasibility_study.py tables       # tables.md (markdown, per arm)
 
 Truth: the calibrated TCGA-LUAD network (results/wp3/truth_tcga_luad.json; 10 events, SYM_SPARSE oMHN) and its
 death row. Each patient starts at a genotype drawn from the oMHN cross-section at diagnosis; the genotype then
@@ -218,7 +219,7 @@ def replicate(arm, cell, rep):
         nll3 = guarded(lambda z: -loglik_triggered(data, Qi, np.exp(z[0]), z[1], z[2] * T["beta"]))
         crude_r0 = data.sampled.sum() / np.where(data.sampled, data.s, W).sum()     # events per person-year
         r = minimize(nll3, np.array([np.log(0.05), np.log(crude_r0), 0.0]), method="L-BFGS-B",
-                     bounds=[(np.log(KMIN), np.log(KMAX)), (-6, 2), (-3, 3)])
+                     bounds=[(np.log(KMIN), np.log(KMAX)), (-6, 2), (-4, 8)])
         se = np.sqrt(np.clip(np.diag(np.linalg.inv(num_hessian(nll3, r.x))), 0, None))
         rec.update(est=float(np.exp(r.x[0])), lo=float(np.exp(r.x[0] - 1.96 * se[0])),
                    hi=float(np.exp(r.x[0] + 1.96 * se[0])), rho_hat=float(r.x[2]), rho_se=float(se[2]),
@@ -362,6 +363,90 @@ def cmd_summary(outdir):
         print(s.to_string(index=False))
 
 
+def _f(x, d=3):
+    return "" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:.{d}f}"
+
+
+def cmd_tables(outdir):
+    """Markdown tables of every arm (written to <out>/tables.md), from the per-replicate JSONL files."""
+    import pandas as pd
+    L = []
+    load = lambda arm: (pd.DataFrame([json.loads(l) for l in (outdir / f"{arm}.jsonl").read_text().splitlines()])
+                        if (outdir / f"{arm}.jsonl").exists() else None)
+
+    def est_cols(g, k, suf=""):
+        e = g[f"est{suf}"]
+        cov = ((g[f"lo{suf}"] <= k) & (k <= g[f"hi{suf}"])).mean()
+        return [_f(e.mean()), _f(e.median()), _f(e.mean() - k, 4), _f(np.sqrt(((e - k) ** 2).mean()), 4),
+                _f(100 * np.sqrt(((e - k) ** 2).mean()) / k, 0), _f(100 * cov, 1)]
+
+    df = load("core")
+    if df is not None:
+        L += ["### A. Exact genotypes, network known", "",
+              "| kappa | pairs | reps | mean | median | bias | RMSE | RMSE % | coverage % | new events seen | "
+              "P(reject kappa = 0) % |", "|" + "---|" * 11]
+        for (k, N), g in df.groupby(["kappa", "pairs"]):
+            L.append("| " + " | ".join([f"{k:g}", str(N), str(len(g)), *est_cols(g, k),
+                                         _f(g["new_events_seen"].mean(), 1),
+                                         _f(100 * g["reject_kappa0"].mean(), 1)]) + " |")
+        L.append("")
+    for arm, title, keys in (("misclass", "B. Misclassified second genotype (15 % FN, 0.5 % FP)", ["pairs"]),
+                             ("death", "C. Death before the second sample", ["death_scale", "beta_scale"]),
+                             ("triggered", "D. Biopsy timing triggered by the genotype", ["rho"])):
+        df = load(arm)
+        if df is None:
+            continue
+        L += [f"### {title}", "", "| " + " | ".join(keys) + " | reps | sampled | estimator | mean | median | bias | "
+              "RMSE | RMSE % | coverage % |", "|" + "---|" * (len(keys) + 9)]
+        notes = []
+        for kv, g in df.groupby(keys):
+            kv = kv if isinstance(kv, tuple) else (kv,)
+            k = g["kappa"].iloc[0]
+            for suf, lab in (("", "modelled"), ("_naive", "naive")):
+                L.append("| " + " | ".join([*(f"{v:g}" for v in kv), str(len(g)), _f(g["sampled"].mean(), 1), lab,
+                                             *est_cols(g, k, suf)]) + " |")
+            if arm == "misclass":
+                notes.append(f"- {kv[0]} pairs: the likelihood-ratio test of kappa = 0 (modelled errors) rejects "
+                             f"in {_f(100 * g['reject_kappa0'].mean(), 1)} % of replicates.")
+            if arm == "triggered":
+                notes.append(f"- rho = {kv[0]:g}: estimated rho has mean {_f(g['rho_hat'].mean())} "
+                             f"(SD {_f(g['rho_hat'].std())}); sampled within 3 years: "
+                             f"{_f(g['sampled'].mean(), 1)} of {g['pairs'].iloc[0]}.")
+        L += ["", *notes, ""] if notes else [""]
+    df = load("speeds")
+    if df is not None:
+        T = load_truth()
+        E, Lo, Hi = (np.array(df[c].tolist()) for c in ("est_i", "lo_i", "hi_i"))
+        k = df["kappa"].iloc[0]
+        L += [f"### E. Ten event-specific speeds from {df['pairs'].iloc[0]} pairs (truth: all {k:g})", "",
+              "| event | mean | median | SD | coverage % |", "|---|---|---|---|---|"]
+        for i, nm in enumerate(T["names"]):
+            L.append(f"| {nm} | {_f(E[:, i].mean())} | {_f(np.median(E[:, i]))} | {_f(E[:, i].std())} | "
+                     f"{_f(100 * ((Lo[:, i] <= k) & (k <= Hi[:, i])).mean(), 1)} |")
+        L.append("")
+    df = load("stage1")
+    if df is not None:
+        L += ["### F. Network estimated from 2,000 tumours; which gauge moves at speed kappa?", "",
+              "| truth | reps | estimator | mean kappa | new events in 1 y (truth) | mean abs. error | "
+              "LR test rejects this gauge % |", "|---|---|---|---|---|---|---|"]
+        for tg, g in df.groupby("truth_gauge"):
+            tr = _f(g["true_new_events_1y"].iloc[0])
+            for tag in ("omhn", "cmhn"):
+                L.append(f"| {tg} | {len(g)} | kappa only, {tag} gauge | {_f(g[f'{tag}_kappa_only'].mean())} | "
+                         f"{_f(g[f'{tag}_kappa_only_new_events_1y'].mean())} ({tr}) | "
+                         f"{_f(g[f'{tag}_kappa_only_mean_abs_err'].mean())} | "
+                         f"{_f(100 * g[f'reject_{tag}_gauge'].mean(), 1)} |")
+            best = np.where(g["omhn_ll_kappa_delta"] >= g["cmhn_ll_kappa_delta"], "omhn", "cmhn")
+            kd = np.array([g[f"{b}_kappa_delta"].iloc[i] for i, b in enumerate(best)])
+            ne = np.array([g[f"{b}_kappa_delta_new_events_1y"].iloc[i] for i, b in enumerate(best)])
+            ae = np.array([g[f"{b}_kappa_delta_mean_abs_err"].iloc[i] for i, b in enumerate(best)])
+            L.append(f"| {tg} | {len(g)} | kappa and delta | {_f(kd.mean())} | {_f(ne.mean())} ({tr}) | "
+                     f"{_f(ae.mean())} | |")
+        L.append("")
+    (outdir / "tables.md").write_text("\n".join(L))
+    print("\n".join(L))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -372,11 +457,15 @@ def main():
     r.add_argument("--out", type=Path, default=OUT)
     sm = sub.add_parser("summary")
     sm.add_argument("--out", type=Path, default=OUT)
+    tb = sub.add_parser("tables")
+    tb.add_argument("--out", type=Path, default=OUT)
     a = ap.parse_args()
     if a.cmd == "run":
         cmd_run(a.arm, a.reps, a.workers, a.out)
-    else:
+    elif a.cmd == "summary":
         cmd_summary(a.out)
+    else:
+        cmd_tables(a.out)
 
 
 if __name__ == "__main__":
