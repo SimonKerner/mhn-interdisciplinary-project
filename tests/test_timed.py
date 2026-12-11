@@ -148,3 +148,12 @@ def test_simulator_reproduces_the_exact_distributions():
     p_unsampled = sla.expm(1.0 * (kappa * build_Q_loops(th) - np.diag(r)))[:, 0].sum()
     frac = (~np.isfinite(d2.s)).mean()
     assert abs(frac - p_unsampled) < 4 * np.sqrt(p_unsampled * (1 - p_unsampled) / 20000)
+
+
+def test_a_generator_too_stiff_for_the_times_is_refused():
+    th = _theta(3, 9)
+    G = calendar_generator(event_generators(th), 1e4)
+    with pytest.raises(FloatingPointError, match="too large"):
+        transient(G, [0], [1.0])
+    V, _ = transient(G, [0], [1e-4])                                    # the same generator over a short time
+    assert abs(V.sum() - 1) < 1e-12

@@ -13,6 +13,11 @@ L4  Data-processing bound: the Fisher information about kappa in (T, delta) is b
 P1  A genotype observed at a known time after a known start detects a change of speed.
 P2  Dated pairs alone identify kappa*Q only (kappa is confounded with the base rates); pairs + cross-section
     identify (theta, omega, kappa) completely: the joint Jacobian has full rank n^2 + n + 1.
+P3  Constructive: on the MHN's acyclic state space the transition matrix at ONE known time s > 0 determines the
+    calendar generator G = kappa Q_theta E_delta (its only real logarithm with real spectrum is the principal
+    one); with theta from the cross-section in any gauge, the log-rates out of the empty genotype and the n
+    singletons give log kappa and delta by linear least squares. kappa is gauge-invariant (the gauge never
+    touches the base rates theta_ii), delta moves with the gauge (delta_cMHN = delta_oMHN + omega).
 """
 from __future__ import annotations
 
@@ -211,3 +216,36 @@ def test_P2_pairs_identify_kappa_only_together_with_the_cross_section(n, seed):
     assert rank_pairs == p - 1 - n, rank_pairs
     assert rank_joint == p, (rank_joint, sv_joint[-3:])
     assert sv_joint[-1] > 1e-6 * sv_joint[0]
+
+
+@pytest.mark.parametrize("seed", [3, 4])
+def test_P3_one_dated_time_point_determines_the_calendar_generator_then_kappa_and_delta(seed):
+    n = 4
+    th, om = random_omhn(n, seed)
+    rng = np.random.default_rng(100 + seed)
+    kappa, delta = 0.37, rng.normal(0, 0.5, n)
+    X = state_matrix(n).astype(int)
+    G = kappa * build_Q_loops(th) @ np.diag(np.exp(X @ delta))
+    for s in (0.3, 2.0, 5.0):
+        P = sla.expm(s * G)
+        L = sla.logm(P)
+        assert np.abs(np.imag(L)).max() < 1e-10
+        assert np.abs(np.real(L) / s - G).max() < 1e-7 * max(1.0, np.abs(G).max())
+    Gh = np.real(sla.logm(sla.expm(2.0 * G))) / 2.0
+    starts = [0] + [1 << j for j in range(n)]                          # empty genotype and the singletons
+
+    def solve(theta):
+        rows, rhs = [], []
+        for x in starts:
+            for i in range(n):
+                if not X[x, i]:
+                    rows.append(np.r_[1.0, X[x]])
+                    rhs.append(np.log(Gh[x | (1 << i), x]) - theta[i, i] - theta[i] @ X[x])
+        sol, *_ = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)
+        return sol
+    sol = solve(th)                                                       # oMHN gauge
+    assert abs(sol[0] - np.log(kappa)) < 1e-7 and np.abs(sol[1:] - delta).max() < 1e-7
+    th_c, _ = gauge_shift(th, om, -om)                                    # the cMHN-equivalent network
+    sol_c = solve(th_c)
+    assert abs(sol_c[0] - np.log(kappa)) < 1e-7                         # kappa does not depend on the gauge
+    assert np.abs(sol_c[1:] - (delta + om)).max() < 1e-7                 # delta does

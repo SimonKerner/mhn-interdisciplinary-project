@@ -90,10 +90,17 @@ def _apply(G, diag_cols, V):
     return out
 
 
-def transient(G, start, times, diag_cols=None, directions=(), tol=1e-13):
+MAX_TERMS = 5000
+
+
+def transient(G, start, times, diag_cols=None, directions=(), tol=1e-13, max_terms=None):
     """Columns v_k = exp(t_k A) e_{start_k} for A = G - diag(diag_cols), and their derivatives along each
     direction D (a sparse matrix, or a tuple (D_sparse_or_None, diag_or_None) meaning D_sparse - diag)
-    via the block system [[A, D], [0, A]]. Returns V (N, K) and a list of dV (N, K)."""
+    via the block system [[A, D], [0, A]]. Returns V (N, K) and a list of dV (N, K).
+
+    Raises FloatingPointError when uniformization would need more than ``max_terms`` (default MAX_TERMS)
+    terms: such a generator is far too stiff for the data's times, and an optimiser that wanders there gets
+    a refusal rather than a long wait or a truncated series (as the smhn survival engine does)."""
     N = G.shape[0]
     start = np.asarray(start, dtype=np.int64)
     times = np.asarray(times, dtype=float)
@@ -107,6 +114,9 @@ def transient(G, start, times, diag_cols=None, directions=(), tol=1e-13):
     lam = max(lam, 1e-12) * (1 + 1e-9)
     x = lam * times
     J = int(poisson.isf(tol, max(x.max(), 1e-12))) + 3
+    cap = MAX_TERMS if max_terms is None else max_terms
+    if J > cap:
+        raise FloatingPointError(f"uniformization needs {J} terms (rate x time = {x.max():.4g}); too large")
     W = poisson.pmf(np.arange(J + 1)[:, None], x[None, :])          # (J+1, K)
     E0 = np.zeros((N, K))
     E0[start, np.arange(K)] = 1.0
