@@ -1,0 +1,34 @@
+{
+  "N": 4000,
+  "seed": 20261211,
+  "kappa=0.1": {
+    "raw": 0.8156903750257135,
+    "efficient_baseline": 0.10563460062221952,
+    "efficient_baseline_beta": 0.07137619443668308,
+    "efficient_all": 0.07098150834237482,
+    "mean_score_kappa": -0.00868079450999092,
+    "se_mean_score_kappa": 0.014279487200459868,
+    "bootstrap_se": {
+      "raw": 0.0547634083390063,
+      "efficient_baseline": 0.007705969194606533,
+      "efficient_baseline_beta": 0.005636320876847541,
+      "efficient_all": 0.005711139470309098
+    },
+    "deaths": 1517
+  },
+  "kappa=0.0": {
+    "raw": 2.516098908500771,
+    "efficient_baseline": 0.8577889577595625,
+    "efficient_baseline_beta": 0.5727130629319344,
+    "efficient_all": 0.5683226231751228,
+    "mean_score_kappa": 0.004496445168405068,
+    "se_mean_score_kappa": 0.02508026460427411,
+    "bootstrap_se": {
+      "raw": 0.21787458395512319,
+      "efficient_baseline": 0.09730222763265133,
+      "efficient_baseline_beta": 0.07385248629303873,
+      "efficient_all": 0.07263680952498446
+    },
+    "deaths": 1374
+  }
+}
