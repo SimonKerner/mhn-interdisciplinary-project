@@ -1,0 +1,6 @@
+{
+  "propA_max_abs_change_cross_section_under_arbitrary_speed": 5.551115123125783e-17,
+  "propB_max_abs_change_known_time_observation": 0.3493348196112979,
+  "T8_gauge_max_abs_change_network_alone": 2.7755575615628914e-17,
+  "clock_event_max_abs_change_gauge_pair": 0.029611238548717528
+}
